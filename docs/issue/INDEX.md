@@ -4,6 +4,7 @@ active な issue の一覧。close 済みは archive/ にあり、ここには�
 
 | date | category | status | slug | 概要 |
 |---|---|---|---|---|
+| 2026-10-10 | bug | open | [justfile-check-version-bumped-excludes-after-dashdash](./2026-10-10-justfile-check-version-bumped-excludes-after-dashdash.md) | justfile の _check-version-bumped で --excludes が -- の後ろにあり効いていない疑い |
 | 2026-09-28 | bug | open | [monorepo-tag-prefix-latest-tag](./2026-09-28-monorepo-tag-prefix-latest-tag.md) | monorepo の prefix 付き tag 経由で vcs get latest-tag / latest-release が絞り込めない |
 | 2026-09-24 | request | open | [get-notfound-vs-argerror-same-exitcode](./2026-09-24-get-notfound-vs-argerror-same-exitcode.md) | bump-semver get が「ファイル無し」と「引数エラー」を同じ exit code 2 で返す |
 | 2026-09-19 | bug | open | [watch-recipe-requires-watch-workflow-on-path](./2026-09-19-watch-recipe-requires-watch-workflow-on-path.md) | just watch recipe が watch-workflow.sh を PATH 前提で呼んでいる |

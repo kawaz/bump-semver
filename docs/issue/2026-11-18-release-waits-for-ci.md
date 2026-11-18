@@ -18,15 +18,10 @@ kawaz の判断 (2026-11-18): CI が通った commit だけを release するの
 
 ## sockat で取った形 (参考。採否と実装は当事者で裏取りしてから決めてほしい)
 
-- `on: workflow_run: { workflows: [CI], types: [completed], branches: [main] }` で CI の完了を待ち、最初の job に `if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'` を付ける
-- checkout は `ref: ${{ github.event.workflow_run.head_sha }}` (CI が試した commit)。`gh release create --target` も同じ sha
-- `paths` の絞り込みは workflow_run に無いので、毎回の CI 成功で起動し、既存の check-version (最新 tag より新しいか) が何もしないで終わる
-- 手で起動する口 (`workflow_dispatch`) も残した
+- **`workflow_run` (CI の完了を待つ) は使えない**: crates.io の trusted publishing が `Trusted Publishing does not support the workflow_run event trigger due to security concerns` で断る (sockat の 0.2.3 で観測、run 44213441446)。crates.io に publish するリポではこの手は取れない
+- 取った形: release.yml は今と同じく push (`paths: Cargo.toml`) と `workflow_dispatch` で起動し、最初の job で `uses: ./.github/workflows/ci.yml` (ci.yml に `on: workflow_call` を足す) を呼ぶ。check-version 以降は `needs: ci`。version を上げた push では CI が 2 回走る
+- あわせて、tag と GitHub release の job を publish の job の後 (`needs: [check-version, publish-crate]`) にした。publish が失敗した時に tag だけ残ると、check-version が「tag 済み」で再実行を断るため (sockat の 0.2.3 で踏んだ)
 - 実物: https://github.com/kawaz/sockat/blob/main/.github/workflows/release.yml
-
-検討してほしい点:
-- workflow_run は default branch にある release.yml が使われる。trusted publishing (crates.io) の OIDC はこの形でも通るか (sockat では次の release で確かめる)
-- 別案: ci.yml を `workflow_call` で release.yml から呼び、`needs:` でつなぐ (CI が 2 回走る代わりに 1 つの run で完結する)
 
 ## 同じ形の release.yml を持つリポ (2026-11-18 時点、手元の clone で確認)
 

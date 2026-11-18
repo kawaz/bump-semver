@@ -3,6 +3,7 @@
 | date | category | status | issue | title | blocked_by |
 |---|---|---|---|---|---|
 | 2026-11-18 | bug | open | [release-waits-for-ci](./2026-11-18-release-waits-for-ci.md) | release.yml が CI の結果を待たずに release / publish する |  |
+| 2026-11-18 | bug | open | [vcs-outdated-scans-ignored-files](./2026-11-18-vcs-outdated-scans-ignored-files.md) | vcs outdated が git に無視されたファイル (global の excludes) も拾って翻訳の検査が落ちる |  |
 | 2026-10-10 | bug | open | [justfile-check-version-bumped-excludes-after-dashdash](./2026-10-10-justfile-check-version-bumped-excludes-after-dashdash.md) | justfile の _check-version-bumped で --excludes が -- の後ろにあり効いていない疑い |  |
 | 2026-09-28 | bug | open | [monorepo-tag-prefix-latest-tag](./2026-09-28-monorepo-tag-prefix-latest-tag.md) | monorepo の prefix 付き tag 経由で vcs get latest-tag / latest-release が絞り込めない |  |
 | 2026-09-24 | request | open | [get-notfound-vs-argerror-same-exitcode](./2026-09-24-get-notfound-vs-argerror-same-exitcode.md) | bump-semver get が「ファイル無し」と「引数エラー」を同じ exit code 2 で返す |  |

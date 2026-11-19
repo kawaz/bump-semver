@@ -29,3 +29,30 @@ bump-semver vcs outdated 'glob:**/*-ja.md' '$1/$2.md' --vcs git
 ## 所感 (採否と実装は裏取りしてから)
 
 VCS が追跡している (または無視していない) ファイルだけを対象にするのが自然に見える。jj でも同じか、`--vcs jj` での振る舞いは未確認。
+
+## 追記: 無視されたディレクトリの中を歩き、その中の symlink を辿ってリポの外 (ファイルシステム全体) まで歩いて終わらない (2026-11-19、kawaz/sockat-go のセッションから)
+
+### 現象
+
+kawaz/sockat-go (jj colocate、`.gitignore` に `tmp.local/` あり) で `just push` の `check-outdated-translations` (`bump-semver vcs outdated 'glob:**/*-ja.md' '$1/$2.md'`) が 84 分たっても終わらなかった (CPU 時間 40 分、system 時間が大半)。`.gitignore` で外しているので結果には出ないはずの `tmp.local/` の下を歩いており、その中の symlink を辿ってリポの外に出ている。
+
+- `tmp.local/<セッション id>` はセッションの一時置き場への symlink (`→ ~/.local/share/TMPDIR-diskdrift/tmproot/tmp.XXXX`)。その中に、試験の残骸として別のディレクトリを指す symlink が多数ある
+- `find -L tmp.local -maxdepth 8` は filesystem loop を 1879 件報告する
+- 走っている bump-semver を `lsof -p` で 400 回覗くと、開いているディレクトリは `/Applications/Xcode.app/.../MacOSX.sdk/usr/share/man/man3`、`/Applications/Microsoft PowerPoint.app/...`、`Outlook.app/...` 等 (リポと無関係なファイルシステム全体)
+
+### 再現 (bump-semver v0.48.2)
+
+```bash
+d=$(mktemp -d) && cd $d && git init -q && echo a > README-ja.md && echo a > README.md && echo '/ign/' > .gitignore && git add . && git commit -qm init
+mkdir ign && ln -s / ign/root                     # 無視されたディレクトリの中に / を指す symlink
+timeout 30 bump-semver vcs outdated 'glob:**/*-ja.md' '$1/$2.md' --vcs git; echo rc=$?
+# 期待: すぐ終わる。sockat-go での観測からは、/ の下を歩いて timeout (rc=124) になる見込み (この最小再現自体は未実行)
+```
+
+### ワークアラウンド
+
+無視されたディレクトリから外へ向かう symlink を消す (sockat-go では一時置き場の試験の残骸)。リポの `.gitignore` に書くだけでは効かない。
+
+### 所感 (採否と実装は裏取りしてから)
+
+glob の歩行で symlink のディレクトリを辿らない (`**` は物理的な木だけ)、または VCS が無視しているディレクトリにはそもそも降りない、のどちらかで防げそうに見える。上の本文の「無視したファイルを拾う」と同じ根 (歩いてから外すのでなく、歩く前に外す) かもしれない。

@@ -77,6 +77,20 @@ DR-0024 は glob base の `.gitignore` 1 つだけを読み、nested `.gitignore
 
 関連: [11-18](./issue/2026-11-18-vcs-outdated-scans-ignored-files.md)
 
+### IS-Q7: `--write` が失敗した時にも新しい version を stdout に出すか
+
+`patch ... --write` で書き込みの段が失敗しても、新しい version が先に stdout に出てから exit 2 になる (ファイルは全件そろって成功しないと書かないので、書き換わってはいない)。DR-0035 は「stdout の出力順は変えない」と決めている。
+
+- [ ] a: 書き込む前の計算を全部終えてから出力し、書き込みが全部成功した時だけ出す。DR-0035 を改める (推し: stdout に出た version は「書いた」の意味で読まれるので、書けなかった時に出すと `v=$(bump-semver patch ... --write)` が誤った値を拾う)
+- [ ] b: 今のまま (exit code を見れば分かる)
+
+### IS-Q8: `get` / bump / `compare` で `file:` (一覧ファイル) を入力に受けるか
+
+今は `get file:list` は拒否するのに、`glob:` が 1 つでもあると `file:list` も展開される (同じ関数で両方を展開しているため)。DR-0033 は `file:` を `vcs diff` / `vcs commit` だけに入れ、get / bump は follow-up と書いている。
+
+- [ ] a: 受ける (`glob:` と同じく全 verb の入力で展開する。推し: 入力の書き方が verb で揃い、今の「glob: がある時だけ」という偶然の挙動が正式になる)
+- [ ] b: 受けない (`glob:` と一緒の時も拒否する)
+
 ### DOC-Q1: README の構成を組み替えるか
 
 README-ja.md は 745 行 (68KB) で、694 行が「使い方」1 節に入り、vcs の詳細 250 行が冒頭近く、使用例が 559 行目、機能一覧が 723 行目にある。終了コードなどが複数の節に重複して書かれ、片方だけ古くなっていた (agy neon の添削で判明。誤りの訂正は別に進めている)。

@@ -271,7 +271,7 @@ bump-semver vcs is clean \
 bump-semver vcs push --branch main --jj-bookmark-auto-advance
 ```
 
-`vcs push` の終了コード: `0` 成功 / 何もしなかった; `2` usage エラー (`--branch` / `--bookmark` が無い、または両方指定、`--force` の指定、位置引数、未知のフラグ); `3` VCS の実行エラー (unknown remote、ネットワーク、再試行しても解消しない `jj git export` の失敗、`--jj-bookmark-auto-advance` が移動を拒否した); `5` non-fast-forward (復旧方法は git / jj の stderr を参照)。
+`vcs push` の終了コード: `0` 成功 / 何もしなかった; `2` usage エラー (`--branch` / `--bookmark` が無い、または両方指定、`--force` の指定、位置引数、未知のフラグ、`-` で始まる・空白を含む・`refs/` で始まる branch 名); `3` VCS の実行エラー (unknown remote、ネットワーク、再試行しても解消しない `jj git export` の失敗、`--jj-bookmark-auto-advance` が移動を拒否した); `5` non-fast-forward (復旧方法は git / jj の stderr を参照)。
 
 **`vcs bookmark set NAME [-r/--rev REV] [--allow-backwards]`** — branch (git) / bookmark (jj) を作成または移動する。`REV` を省略すると git は `HEAD`、jj は `@`。
 
@@ -605,7 +605,7 @@ suffix の hint も `hint:` で始まり、fallback の hint と同じく `--no-
 | フラグ | 意味 |
 |---|---|
 | `--format <FMT>` | `text` / `json` / `yaml` / `toml` / `xml`。`xml` は path の最後の要素を子要素と属性の両方で探す (値が同じなら ok、違えば曖昧) |
-| `--version-path <DOTPATH>` | `json` / `yaml` / `toml` / `xml` で必須: version の位置 (例 `$.version`、`plugin.version`、`deps[0].version`) |
+| `--version-path <DOTPATH>` | `json` / `yaml` / `toml` / `xml` で必須: version の位置 (例 `$.version`、`.plugin.version`、`.packages[""].version`。xml はルート要素から書く: `project.version`) |
 | `--version-regex <PATTERN>` | `text` で必須: version を取り出す regex。第 1 capture group を version として使い (capture group が無いとエラー)、ファイル中でちょうど 1 回マッチする必要がある (0 回、2 回以上はエラー)。`json` / `yaml` / `toml` / `xml` では、`--version-path` で取った値からさらに切り出すために併用できる |
 | `--name-path` / `--name-regex` | パッケージ名の抽出 (任意。version 用と同じ形) |
 

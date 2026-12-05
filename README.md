@@ -271,7 +271,7 @@ bump-semver vcs is clean \
 bump-semver vcs push --branch main --jj-bookmark-auto-advance
 ```
 
-Exit codes for `vcs push`: `0` success / nothing to do; `2` usage error (`--branch` / `--bookmark` missing or both given, `--force` passed, positional arguments, unknown flag); `3` VCS subprocess error (unknown remote, network, a `jj git export` failure that persisted after the retry, `--jj-bookmark-auto-advance` refused to move); `5` non-fast-forward (see git / jj's stderr for how to recover).
+Exit codes for `vcs push`: `0` success / nothing to do; `2` usage error (`--branch` / `--bookmark` missing or both given, `--force` passed, positional arguments, unknown flag, a branch name that starts with `-`, contains whitespace, or starts with `refs/`); `3` VCS subprocess error (unknown remote, network, a `jj git export` failure that persisted after the retry, `--jj-bookmark-auto-advance` refused to move); `5` non-fast-forward (see git / jj's stderr for how to recover).
 
 **`vcs bookmark set NAME [-r/--rev REV] [--allow-backwards]`** — create or move a branch (git) / bookmark (jj). Without `REV`, git uses `HEAD` and jj uses `@`.
 
@@ -605,7 +605,7 @@ For input files that are not in the built-in table, an extraction rule can be de
 | Flag | Meaning |
 |---|---|
 | `--format <FMT>` | `text` / `json` / `yaml` / `toml` / `xml`. `xml` looks up the last path segment both as a child element and as an attribute (same value = ok, different values = ambiguous) |
-| `--version-path <DOTPATH>` | Required for `json` / `yaml` / `toml` / `xml`: where the version lives (e.g. `$.version`, `plugin.version`, `deps[0].version`) |
+| `--version-path <DOTPATH>` | Required for `json` / `yaml` / `toml` / `xml`: where the version lives (e.g. `$.version`, `.plugin.version`, `.packages[""].version`; for xml, start at the root element: `project.version`) |
 | `--version-regex <PATTERN>` | Required for `text`: a regex that extracts the version. The first capture group is used as the version (no capture group is an error), and it must match exactly once in the file (0 or 2+ matches is an error). With `json` / `yaml` / `toml` / `xml` it can be combined with `--version-path` to cut the version out of the value found there |
 | `--name-path` / `--name-regex` | Package-name extraction (optional; same shape as the version flags) |
 

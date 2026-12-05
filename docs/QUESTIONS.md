@@ -19,7 +19,34 @@
 
 ## 裁定待ち
 
-(なし)
+### IS-Q1: 「対象が存在しない」を exit code で区別するか
+
+今は「該当する tag / release が無い」が subprocess エラーと同じ 3、「ファイルが無い」が引数エラーと同じ 2 に入っていて、呼び出し側は stderr の文言を grep して分けている (kuu の release.yml、passkey の justfile)。canonical justfile の check-version-bumped が初回 push (origin に VERSION が無い) で落ちる件も、これを区別できれば「初版なので通す」と書ける。
+
+- [ ] a: 「対象が存在しない」専用の exit code (6) を足し、get / vcs get latest-tag / latest-release / `vcs:` 入力で共通に使う。2 と 3 は本来の意味だけになる (推し: コマンドをまたいで 1 つの規則で分岐でき、今の文言 grep も壊さない)
+- [ ] b: exit code は変えず、`--json` に結果の種別 (found / not-found / error) を足す (コマンドごとに口が増える)
+- [ ] c: 変えずに、文言 grep を正式な使い方として文書に書く
+
+関連: [07-15](./issue/2026-07-15-vcs-latest-noresult-vs-error-exitcode.md)、[09-24](./issue/2026-09-24-get-notfound-vs-argerror-same-exitcode.md)、[09-10](./issue/2026-09-10-check-version-bumped-fails-when-origin-lacks-version-file.md)
+
+### IS-Q2: monorepo の prefix 付き tag (`client-v0.1.0`) を latest-tag / latest-release で扱うか
+
+今は tag 全体が SemVer として読めるもの (と `name@ver` 形) だけを候補にし、`name@ver` 形は package をまたいで最大を取っている。
+
+- [ ] a: `--tag-prefix PREFIX` を足す。PREFIX で始まる tag だけに絞り、PREFIX を剥がして SemVer として読む。`name@` も同じ口で絞れるようになる (推し: 絞り込みは利用者しか知らないので明示の指定が要る。DR-0003 の version prefix `v` と紛れないよう名前に tag を付ける)
+- [ ] b: 扱わない (利用側で tag を剥がして compare する今の回避を正とする)
+
+関連: [09-28](./issue/2026-09-28-monorepo-tag-prefix-latest-tag.md)
+
+### IS-Q3: vcs outdated で「翻訳先を確かめた、直す所は無い」を記録する口を作るか
+
+正本だけ直して翻訳先は直す所が無い時、今は翻訳先に意味の無い変更を入れないと gate を越えられない。
+
+- [ ] a: commit の trailer (例 `Translation-Checked: README.md`) を、その commit 時点で翻訳先を確かめた印として読み、fresh 扱いにする (推し: 人が commit ごとに明示するので gate の目的を弱めない)
+- [ ] b: stale のヒントに対処の仕方を書くだけ (仕組みは足さない)
+- [ ] c: gate 側に `--accept DERIVED` を足す (justfile に書かれると常に素通りになり、gate が効かなくなる)
+
+関連: [11-22](./issue/2026-11-22-vcs-outdated-no-way-to-mark-reviewed.md)
 
 ## 確認待ち
 

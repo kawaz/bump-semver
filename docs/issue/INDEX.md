@@ -2,6 +2,7 @@
 
 | date | category | status | issue | title | blocked_by |
 |---|---|---|---|---|---|
+| 2026-12-05 | bug | open | [norepo-tests-fail-when-tmpdir-inside-repo](./2026-12-05-norepo-tests-fail-when-tmpdir-inside-repo.md) | TMPDIR がリポの中を向いていると「リポの外」を前提にしたテスト 5 件が落ちる |  |
 | 2026-11-22 | request | open | [vcs-outdated-no-way-to-mark-reviewed](./2026-11-22-vcs-outdated-no-way-to-mark-reviewed.md) | vcs outdated で、正本を直して翻訳先は直す所が無いと確かめた時に、それを記録する手段が無い |  |
 | 2026-11-18 | bug | open | [release-waits-for-ci](./2026-11-18-release-waits-for-ci.md) | release.yml が CI の結果を待たずに release / publish する |  |
 | 2026-11-18 | bug | open | [vcs-outdated-scans-ignored-files](./2026-11-18-vcs-outdated-scans-ignored-files.md) | vcs outdated が git に無視されたファイル (global の excludes) も拾って翻訳の検査が落ちる |  |

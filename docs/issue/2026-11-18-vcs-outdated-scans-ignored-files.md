@@ -56,3 +56,10 @@ timeout 30 bump-semver vcs outdated 'glob:**/*-ja.md' '$1/$2.md' --vcs git; echo
 ### 所感 (採否と実装は裏取りしてから)
 
 glob の歩行で symlink のディレクトリを辿らない (`**` は物理的な木だけ)、または VCS が無視しているディレクトリにはそもそも降りない、のどちらかで防げそうに見える。上の本文の「無視したファイルを拾う」と同じ根 (歩いてから外すのでなく、歩く前に外す) かもしれない。
+
+## 対応の状況 (2026-12-05)
+
+- symlink の件: `vcs outdated` の歩行 (FROM 側と TO 側の `glob:`) は symlink のディレクトリに降りなくなった。spec §15.6 と DR-0028 は `followSymlinks=false` と決めていたのに、実装が doublestar に `WithNoFollow` を渡していなかった。直した後、`/` を指す symlink を無視されたディレクトリに置いた再現は git / jj とも即座に rc=0 で終わる
+- 他の verb (`get` / bump / `compare` / `vcs diff` の `glob:`) も同じ fixture で終わらない。DR-0024 が symlink の扱いを決めていないので未対応。👺IS-Q6 で裁定待ち
+- 無視されたファイルを拾う件: 未対応。DR-0024 は glob base の `.gitignore` 1 つだけを読むと決め、nested `.gitignore` / `info/exclude` / global excludes を「未対応」と明記している。直すと全 verb で source になるファイルが変わるので、👺IS-Q5 で裁定待ち。jj (`jj file list`) は git と同じ 3 種の ignore の元を見ていることを確かめた
+

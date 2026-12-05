@@ -57,6 +57,26 @@
 
 関連: [外部レビューの照合](./issue/2026-09-10-ecosystem-review-2026-09.md)
 
+### IS-Q5: `glob:` が尊重する ignore の元を git と揃えるか
+
+DR-0024 は glob base の `.gitignore` 1 つだけを読み、nested `.gitignore`、`.git/info/exclude`、global excludes は「未対応」と決めている。そのため global excludes で外した `tmp.local/` の下の `*-ja.md` を `vcs outdated` が拾って落ちる (sockat で発生)。jj も git と同じ 3 種を見ていることは実機で確かめた。変えると全 verb で選ばれるファイルが変わる。
+
+- [ ] a: git と同じ元 (nested `.gitignore`、`info/exclude`、`core.excludesFile`) をプロセス内で読み、無視されたディレクトリには歩く前に降りない。DR-0024 を改める DR を立てる (推し: backend に依らず同じ意味になり、大きな無視ディレクトリを歩く時間も消える)
+- [ ] b: 歩いた後に `git check-ignore` に問う (git では最も正確。ただし歩く時間は残り、colocate でない jj では使えない)
+- [ ] c: 対象を VCS が追跡しているファイルに限る (まだ add していない新しい正本が検査から漏れる)
+- [ ] d: 変えない (利用側の `.gitignore` に同じパターンを書く)
+
+関連: [11-18](./issue/2026-11-18-vcs-outdated-scans-ignored-files.md)
+
+### IS-Q6: `glob:` の歩行で symlink のディレクトリに降りるか (vcs outdated 以外)
+
+`vcs outdated` は spec どおり降りないよう直した。`get` / bump / `compare` / `vcs diff` の `glob:` は DR-0024 が決めておらず今は降りるので、`/` を指す symlink があると終わらない。
+
+- [ ] a: 全 verb で降りない (推し: glob の意味がコマンドで揃い、ループや外への脱出が起きない。`link/**` のように pattern の先頭に書いた symlink は今までどおり辿る)
+- [ ] b: 今のまま (vcs outdated 以外は降りる)
+
+関連: [11-18](./issue/2026-11-18-vcs-outdated-scans-ignored-files.md)
+
 ### DOC-Q1: README の構成を組み替えるか
 
 README-ja.md は 745 行 (68KB) で、694 行が「使い方」1 節に入り、vcs の詳細 250 行が冒頭近く、使用例が 559 行目、機能一覧が 723 行目にある。終了コードなどが複数の節に重複して書かれ、片方だけ古くなっていた (agy neon の添削で判明。誤りの訂正は別に進めている)。

@@ -2,11 +2,11 @@
 
 > [English](./README.md) | 日本語
 
-バージョン管理用ファイル中の semver 文字列を取得・bump・比較するための、絞り込まれた CLI。ファイル形式は basename で自動判定 (`--pattern` regex フラグ不要)、5 つの flat なアクション (`major` / `minor` / `patch` / `pre` / `get`) と 3 つのネスト名前空間 (`compare` / `vcs` / `completion`) を持つ。新しいバージョンは常に stdout に出力するのでシェルパイプラインに合成しやすい。
+バージョンを記録したファイル (`Cargo.toml`、`package.json`、`VERSION` など) の SemVer 文字列を取得・bump・比較する CLI。ファイル形式は basename から自動判定するので、regex を指定する必要はない (`--pattern` のようなフラグは持たない)。あわせて、justfile や Taskfile などのタスクランナーで git と jj の違いを意識せずに定型処理 (commit、push、tag の push、branch の移動など) を書ける `vcs` サブコマンド群と、翻訳などの派生ファイルが正本より古くなっていないかを commit の時刻で調べる `vcs outdated` を持つ。アクションは `major` / `minor` / `patch` / `pre` / `get` の 5 つで、ほかに `compare` / `vcs` / `completion` のサブコマンドがある。新しいバージョンは常に stdout に出力するので、シェルのパイプラインに組み込みやすい。
 
 ## なぜ作ったか
 
-既存のバージョン bump CLI は「汎用すぎて毎回 regex を指定する必要がある」「特定のファイル形式しか扱えない」のどちらかに偏っている。`bump-semver` は真逆の立場を取り、kawaz が実際に使うファイル形式だけを正確にサポートし、新しい形式は具体的な必要が出たときに追加する。結果として「小さい・断定的・予測可能」な kawaz スタイルのツールになる。
+既存のバージョン bump CLI は「汎用すぎて毎回 regex を指定する必要がある」か「特定のファイル形式しか扱えない」のどちらかに偏っている。`bump-semver` は逆の立場を取り、作者が実際に使うファイル形式だけを正確に扱い、新しい形式は具体的な必要が出た時に足す。その結果、小さく、方針がはっきりしていて、挙動を予測しやすいツールになっている。
 
 ## インストール
 
@@ -14,9 +14,9 @@
 brew install kawaz/tap/bump-semver
 ```
 
-`kawaz/tap` は [`kawaz/homebrew-tap`](https://github.com/kawaz/homebrew-tap) のこと。2ステップ等価形式: `brew tap kawaz/tap && brew install bump-semver`。
+`kawaz/tap` は [`kawaz/homebrew-tap`](https://github.com/kawaz/homebrew-tap) のこと。tap を先に追加する 2 段階の書き方でもよい: `brew tap kawaz/tap && brew install bump-semver`。
 
-Linux / macOS / Windows (amd64, arm64) のビルド済みバイナリも GitHub Releases に公開。
+Linux / macOS / Windows (amd64, arm64) のビルド済みバイナリも GitHub Releases に公開している。
 
 ## 使い方
 
@@ -24,42 +24,47 @@ Linux / macOS / Windows (amd64, arm64) のビルド済みバイナリも GitHub 
 bump-semver get <INPUT...>
 bump-semver <major|minor|patch|pre> <INPUT...> [--write]
 bump-semver compare <eq|lt|le|gt|ge|...> <BASE> <OTHER...>
-bump-semver vcs get <root|backend|current-branch>
-bump-semver vcs is  <clean|dirty|git|jj>
-bump-semver vcs diff [-s|--name-status] [-q|--quiet] REV [PATH..]
-bump-semver vcs commit [--amend] [-m MSG] <PATH..|--staged>     # または: vcs commit --amend [-m MSG]
-bump-semver vcs fetch [REMOTE]
-bump-semver vcs push --branch NAME [--remote REMOTE]
-bump-semver vcs tag push --rev REV NAME [--remote REMOTE] [--allow-move]
-bump-semver vcs tag delete NAME [--remote REMOTE]
+bump-semver vcs get <root|backend|current-branch|worktree-name|default-branch|default-branch-path>
+bump-semver vcs get commit-id [--rev REV]
 bump-semver vcs get latest-tag [--include-prerelease] [--repository REPO] [--json]
 bump-semver vcs get latest-release [--include-prerelease] [--repository REPO] [--json]
 bump-semver vcs get <repository|repository-url> [--remote NAME]
+bump-semver vcs is <clean|dirty|git|jj|worktree|on-default-branch>
+bump-semver vcs diff [-s|--name-status] [-q|--quiet] REV [PATH..] [--excludes PATTERN]...
+bump-semver vcs commit -m MSG <PATH..|--staged>
+bump-semver vcs commit --amend [-m MSG] [PATH..|--staged]
+bump-semver vcs fetch [REMOTE]
+bump-semver vcs push --branch NAME [--remote REMOTE] [--jj-bookmark-auto-advance]
+bump-semver vcs bookmark set NAME [-r REV] [--allow-backwards]
+bump-semver vcs promote
+bump-semver vcs sync --onto REF
+bump-semver vcs tag push --rev REV NAME [--remote REMOTE] [--allow-move]
+bump-semver vcs tag delete NAME [--remote REMOTE]
 bump-semver vcs outdated FROM TO[..]
 bump-semver completion <bash|zsh|fish|powershell>
 bump-semver --version [--json]
 bump-semver --help | --help-full
 ```
 
-`<INPUT>` は **FILE パス** / **生の VER 文字列** / **`-` (stdin から VER 1 行読込)** / **`vcs:REV[:FILE]` または `vcs:<関数>(...)`** (VCS 経由で取得、[vcs: 入力](#vcs-入力) 参照) / **`cmd:<shell-command>`** (shell コマンド経由で取得、[cmd: 入力](#cmd-入力) 参照) のいずれかで、複数指定時は混在可能。
+`<INPUT>` は **FILE パス** / **生の VER 文字列** / **`-` (stdin から VER を 1 行読む)** / **`vcs:REV[:FILE]` または `vcs:<関数>(...)`** (VCS から読む、[vcs: 入力](#vcs-入力) 参照) / **`cmd:<shell-command>`** (shell コマンドの出力から読む、[cmd: 入力](#cmd-入力) 参照) のいずれかで、複数指定する時は混在してよい。
 
-上記のどのコマンドも global な `-C PATH` / `--cwd PATH` (git の `-C` 相当) を受け付ける。argv のどこに置いてもよく、他の処理より先に `PATH` へ移動する — `(cd PATH && bump-semver ...)` の短縮形。
+上記のどのコマンドも global な `-C PATH` / `--cwd PATH` (git の `-C` 相当) を受け付ける。argv のどこに置いてもよく、他の処理より先に `PATH` へ移動する。`(cd PATH && bump-semver ...)` の短縮形として使える。
 
 ヘルプは 3 段構成:
 
-- `bump-semver --help` / `-h`: 1 画面に収まる短い概要 (アクション一覧 + 主要動線)
-- `bump-semver --help-full`: 完全リファレンス (Supported file formats 表 / 全 Examples / Exit codes 等)
-- `bump-semver <action> --help`: アクション固有の詳細 help。`bump-semver patch --help` で bump 共通 help (major/minor/patch)、`bump-semver pre --help` で pre の 3 モード、`bump-semver compare --help` で precision suffix 含む全 20 OP のリファレンス
+- `bump-semver --help` / `-h`: 1 画面に収まる短い概要 (アクション一覧と主な使い方)
+- `bump-semver --help-full`: 完全なリファレンス (対応ファイル形式の表、全 Examples、終了コードなど)
+- `bump-semver <コマンド> --help`: コマンドごとの詳細。`bump-semver patch --help` で bump 共通の help (major / minor / patch)、`bump-semver pre --help` で pre の 3 モード、`bump-semver compare --help` で精度 suffix を含む全 20 OP。`bump-semver vcs get --help` のように `vcs` の各サブコマンドにもある
 
 ### アクション
 
 | アクション | 効果 |
 |---|---|
-| `major` | major を bump (`X.0.0`)。pre-release / build metadata はデフォルトで drop |
+| `major` | major を bump (`X.0.0`)。pre-release / build metadata はデフォルトで落とす |
 | `minor` | minor を bump (`x.Y.0`)。同上 |
 | `patch` | patch を bump (`x.y.Z`)。同上 |
-| `pre`   | pre-release の counter advance / 上書き / 削除 (3 モード、後述) |
-| `get`   | 現在のバージョンを出力 (整合性チェック兼用) |
+| `pre`   | pre-release の counter を進める / 上書きする / 削除する (3 モード、後述) |
+| `get`   | 現在のバージョンを出力する (複数 INPUT の整合性チェックも兼ねる) |
 
 ### compare サブコマンド
 
@@ -67,7 +72,7 @@ bump-semver --help | --help-full
 bump-semver compare <OP> <BASE> <OTHER...>
 ```
 
-`<OP>` は `eq` / `lt` / `le` / `gt` / `ge` のいずれか。SemVer 2.0.0 順序仕様準拠で比較する (build metadata は順序比較から除外、prefix / sep の違いは正規化)。`<BASE>` を基準に各 `<OTHER>` を個別に "BASE OP OTHER" として評価する ([DR-0023](./docs/decisions/DR-0023-n-arg-extension.md))。従来の 2 入力形式は N=1 ケースとして互換維持。
+`<OP>` は `eq` / `lt` / `le` / `gt` / `ge` のいずれか。SemVer 2.0.0 の順序規則で比較する (build metadata は順序比較から除外し、prefix と区切り文字の違いは正規化する)。`<BASE>` を基準に、各 `<OTHER>` を個別に「BASE OP OTHER」として評価する ([DR-0023](./docs/decisions/DR-0023-n-arg-extension.md))。
 
 | OP | 真となる条件 |
 |---|---|
@@ -77,134 +82,178 @@ bump-semver compare <OP> <BASE> <OTHER...>
 | `gt` | BASE が全 OTHER より大きい |
 | `ge` | BASE が全 OTHER 以上 |
 
-終了コード: `0` = 真 / `1` = 偽 / `2` = エラー (`test` / `dpkg --compare-versions` 慣習)。`1` のときは失敗したペアごとに stderr へ詳細を 1 行ずつ出力する (`compare gt: VERSION (0.26.3) is not greater than O1=vcs:main@origin (0.27.0)` 形式、全 OTHER を評価しきってからまとめて出す)。`-qq` で抑制可能。
+終了コード: `0` = 真 / `1` = 偽 / `2` = エラー (`test` や `dpkg --compare-versions` と同じ規約)。`1` の時は、全 OTHER を評価し終えてから、失敗したペアごとに stderr へ 1 行ずつ詳細を出す (`compare gt: VERSION (0.26.3) is not greater than O1=vcs:main@origin (0.27.0)` の形式)。`-qq` で消せる。
 
-OP には `-major` / `-minor` / `-patch` の suffix を付けて比較精度を切り詰められる ([DR-0017](./docs/decisions/DR-0017-compare-precision-suffix.md))。5 base × 4 precision = 20 OP。
+OP に `-major` / `-minor` / `-patch` の suffix を付けると、比較する精度をそこまでに切り詰められる ([DR-0017](./docs/decisions/DR-0017-compare-precision-suffix.md))。5 種 × 4 精度 = 20 OP。
 
-OTHER 側の `vcs:REV` で FILE を省略すると BASE の path を借用する: `compare gt VERSION vcs:main vcs:v1.0.0` は `vcs:main:VERSION` と `vcs:v1.0.0:VERSION` を読む。
+OTHER 側の `vcs:REV` で FILE を省略すると BASE の path を使う: `compare gt VERSION vcs:main vcs:v1.0.0` は `vcs:main:VERSION` と `vcs:v1.0.0:VERSION` を読む。
 
 ```bash
 bump-semver compare eq Cargo.toml v1.2.3 && echo same
 bump-semver compare lt 1.2.3-rc.1 1.2.3                       # exit 0 (rc < 確定版)
 bump-semver compare eq-major 1.2.3 1.9.7                      # exit 0 (同じ major)
-bump-semver compare eq-patch 1.2.3 1.2.3-rc.1                 # exit 0 (pre-release 無視)
-bump-semver compare lt-minor Cargo.toml vcs:origin/main       # minor 以下しか動いてない?
-bump-semver compare gt VERSION 'vcs:main@origin' 'vcs:v1.0.0' # main と v1.0.0 のどちらより上か
+bump-semver compare eq-patch 1.2.3 1.2.3-rc.1                 # exit 0 (pre-release を無視)
+bump-semver compare lt-minor Cargo.toml vcs:origin/main       # minor 以下の差しかないか
+bump-semver compare gt VERSION 'vcs:main@origin' 'vcs:v1.0.0' # main と v1.0.0 のどちらよりも上か
 ```
 
 ### vcs サブコマンド
 
 ```
-bump-semver vcs get <root|backend|current-branch>
-bump-semver vcs is  <clean|dirty|git|jj>
-bump-semver vcs diff [-s|--name-status] [-q|--quiet] REV [PATH..]
+bump-semver vcs get <key>                              # key は下の表を参照
+bump-semver vcs is <clean|dirty|git|jj|worktree|on-default-branch>
+bump-semver vcs diff [-s|--name-status] [-q|--quiet] REV [PATH..] [--excludes PATTERN]...
 bump-semver vcs commit -m MSG PATH..
 bump-semver vcs commit -m MSG --staged
 bump-semver vcs commit --amend [-m MSG] [PATH.. | --staged]
 bump-semver vcs fetch [REMOTE]
-bump-semver vcs push --branch NAME [--remote REMOTE]   # jj users: --bookmark も同義で受理
+bump-semver vcs push --branch NAME [--remote REMOTE]   # jj の利用者は --bookmark でも書ける
+bump-semver vcs bookmark set NAME [-r REV] [--allow-backwards]
+bump-semver vcs promote                                # default branch を今の commit まで進める
+bump-semver vcs sync --onto REF                        # 今の branch / workspace を REF に rebase
 bump-semver vcs tag push --rev REV NAME [--remote REMOTE] [--allow-move]
-bump-semver vcs tag delete NAME [--remote REMOTE]      # 冪等 (rm -f セマンティクス)
+bump-semver vcs tag delete NAME [--remote REMOTE]      # 冪等 (rm -f と同じ)
 bump-semver vcs get latest-tag [--include-prerelease] [--repository REPO] [--json]
 bump-semver vcs get latest-release [--include-prerelease] [--repository REPO] [--json]
-bump-semver vcs get <repository|repository-url> [--remote NAME]   # default remote: origin
-bump-semver vcs outdated FROM TO[..]                   # 派生ファイル sync check (単一ペア)
+bump-semver vcs get <repository|repository-url> [--remote NAME]   # remote の既定値は origin
+bump-semver vcs outdated FROM TO[..]                   # 派生ファイルの鮮度チェック (1 ペア)
 bump-semver vcs outdated -- FROM TO[..] -- FROM TO[..] [-- ...]   # 複数ペア
 bump-semver vcs outdated [--explain] FROM TO[..]       # 診断表示 (常に exit 0)
-bump-semver vcs outdated [--strict] FROM TO[..]        # リテラル FROM が 0 件 → exit 1
+bump-semver vcs outdated [--strict] FROM TO[..]        # リテラルの FROM が 0 件なら exit 1
 ```
 
-git/jj を抽象化した小さなヘルパー群 ([DR-0020](./docs/decisions/DR-0020-vcs-subcommands.md)): `vcs get` (read-only な事実取得)、`vcs is` (述語)、`vcs diff` (patch 出力。`-s/--name-status` で M/A/D サマリ、`-q/--quiet` で差分有無を終了コードで返す `git diff --quiet` 相当)、`vcs commit` (path 必須を基本としつつ `--staged` / `--amend` を持つ安全な commit)、`vcs fetch` / `vcs push` (ネットワーク側の counterpart。`--force` は意図的に非提供、non-ff は exit 5 で検出)、`vcs tag push` / `vcs tag delete` (create+push をアトミックに / delete は冪等。`--allow-move` を tag 移動の精密な opt-in として用意し、別 rev の整合性違反は exit 4 で表面化)。最新 version の取得は `vcs get latest-tag` / `vcs get latest-release` 配下 ([DR-0032](./docs/decisions/DR-0032-vcs-get-latest-by-source-verb.md)、source 軸を verb 名に畳む) で、`vcs:latest-tag([REPO])` / `vcs:latest-release([REPO])` 入力 record が 1-liner ergonomic な等価形。動機: Taskfile / justfile で git と jj を毎回手書き分岐する板挟みの解消。`bump-semver` は既に `vcs:` で VCS read を吸収しているので、その自然な拡張として `vcs` サブコマンド群を同居させる。
+git と jj の違いを吸収する小さなヘルパー群 ([DR-0020](./docs/decisions/DR-0020-vcs-subcommands.md))。justfile / Taskfile などで、git と jj の分岐を毎回手で書かずに済ませるためにある。`bump-semver` は `vcs:` 入力で既に VCS からの読み出しを扱っているので、その延長として同じバイナリに置いている。
 
-**`vcs get <key>`** — 値を stdout に出力:
+- `vcs get`: 読み取り専用で VCS の値を 1 つ出力する
+- `vcs is`: 述語。終了コードが答え
+- `vcs diff`: patch を出力する。`-s` / `--name-status` で M/A/D の一覧、`-q` / `--quiet` で差分の有無を終了コードで返す (`git diff --quiet` 相当)
+- `vcs commit`: path の指定を基本にした安全側の commit。`--staged` / `--amend` も持つ
+- `vcs fetch` / `vcs push`: remote とのやり取り。`--force` は持たず、non-fast-forward は exit 5 で返す
+- `vcs bookmark set` / `vcs promote` / `vcs sync`: branch (jj では bookmark) の作成・移動と、default branch への取り込み
+- `vcs tag push` / `vcs tag delete`: tag の作成と push を 1 操作で行う / 冪等に削除する。既存 tag の移動は `--allow-move` で明示し、別 rev を指す既存 tag は exit 4 で知らせる
+- `vcs get latest-tag` / `vcs get latest-release`: 最新の version を tag 一覧 / GitHub Release から取る。入力の `vcs:latest-tag([REPO])` / `vcs:latest-release([REPO])` でも同じ値を 1 行で取れる
+- `vcs outdated`: 派生ファイル (翻訳、生成物など) が正本より古くなっていないかを調べる
+
+**`vcs get <key>`** — 値を stdout に出力する:
 
 | key | 出力 |
 |---|---|
 | `root` | リポジトリルートの絶対パス |
-| `backend` | `git` または `jj` (colocated 構成では jj が勝つ) |
-| `current-branch` | 一意に決まる現在の branch (git) / bookmark (jj)。DETACHED HEAD や同じ head に bookmark が複数 → exit 4 |
+| `backend` | `git` または `jj` (colocated 構成では jj) |
+| `current-branch` | 一意に決まる現在の branch (git) / bookmark (jj)。DETACHED HEAD、head に bookmark が無い、または同じ head に bookmark が複数ある場合は exit 4 |
+| `commit-id` | `--rev REV` の 40 桁の git commit SHA。`--rev` を省略すると最新の確定した commit (git は `HEAD`、jj は `@` の祖先のうち working copy でない最も近いもの)。bookmark / tag / change id / SHA / `HEAD~3` など backend の rev 表記を受け付け、`origin/main` と `main@origin` は相互に読み替える |
+| `worktree-name` | linked worktree (git) / 2 つ目以降の workspace (jj) の名前。main worktree / default workspace では空行 |
+| `default-branch` | default branch の名前 (`main` / `master` / `trunk` など)。`refs/remotes/origin/HEAD` があればそこから、無ければ local を調べて決める |
+| `default-branch-path` | default branch を checkout している worktree (git) / workspace (jj) の絶対パス。該当が無ければ exit 4。複数あり、default branch と同じ名前の workspace で決められない場合は exit 5 |
 
-**`vcs is <pred>`** — 終了コードが答え (0=真、1=偽、stderr は silent):
+`latest-tag` / `latest-release` / `repository` / `repository-url` は後述する。
+
+**`vcs is <pred>`** — 終了コードが答え (0 = 真、1 = 偽、stderr には何も出さない):
 
 | 述語 | 意味 |
 |---|---|
-| `clean` | コミット必要な変更なし。**git**: `git diff --quiet` AND `git diff --cached --quiet` (untracked は無視)。**jj**: `@` が empty (template `empty`)。jj は read で自動 snapshot するので新規ファイルも dirty 扱いになる — git との非対称は意図的 |
-| `dirty` | `!clean` |
-| `git` / `jj` | 自動判定 (または `--vcs` 強制) の backend が一致 |
+| `clean` | commit が必要な変更が無い。**git**: `git diff --quiet` かつ `git diff --cached --quiet` (untracked は無視)。**jj**: `@` が空 (template の `empty`)。jj は読み取り時に snapshot を取るので、新規ファイルも dirty になる。git との違いは意図したもの |
+| `dirty` | `clean` の否定 |
+| `git` / `jj` | 自動判定 (または `--vcs` で強制) した backend が一致する |
+| `worktree` | cwd が linked worktree (git) / 2 つ目以降の workspace (jj)。main worktree / default workspace では偽 |
+| `on-default-branch` | 現在の branch / bookmark が default branch と一致する。現在の branch が決まらない (DETACHED HEAD、bookmark が無い) 場合は偽 |
 
-**`vcs diff REV [PATH..]`** — `REV` と working copy の patch を stdout に出力。backend 統一: git は `git diff REV [-- PATH..]`、jj は `jj diff --from REV --to @ [-- PATH..]` を実行。どちらも REV と working copy (未コミット変更を含む) を比較する。
+**`vcs diff REV [PATH..]`** — `REV` と working copy の patch を stdout に出力する。git は `git diff REV [-- PATH..]`、jj は `jj diff --from REV --to @ [-- PATH..]` を実行する。どちらも REV と working copy (commit していない変更を含む) を比べる。
 
-`-s` / `--name-status` を付けると 1 ファイル 1 行の `<CODE>\t<path>` 形式 (M/A/D — modify / add / delete) を出力する。git は native、jj は `--summary` の native 出力 (space 区切り) をタブ区切りに正規化して、backend 間で同一形式に揃える。
+`-s` / `--name-status` を付けると、1 ファイル 1 行の `<CODE>\t<path>` 形式 (M/A/D = 変更 / 追加 / 削除) を出力する。git はそのままの出力、jj は `--summary` の出力 (空白区切り) をタブ区切りに揃え、backend によらず同じ形式にする。
 
-`-q` / `--quiet` は `vcs diff` ではグローバルの「stdout 抑制」の意味を **`git diff --quiet` の `--exit-code` セマンティクス相当に拡張する**: **exit 0 = 差分なし、exit 1 = 差分あり**。stdout は空、stderr は `-qq` でない限り保持される。`-s -q` を併用した場合は `-q` が勝つ (stdout 空、exit は差分有無)。`check-version-bumped` 系の「REV から何か変わったか?」判定 (scripting) に直接使える。他の vcs verb (`get` / `is`) は従来通り「stdout 抑制」のみで差分有無は持たない — `diff` だけがこの意味付けに対して well-posed なので、ここだけ overload している。
+`vcs diff` の `-q` / `--quiet` は、global な「stdout を出さない」に加えて `git diff --quiet` と同じく差分の有無を終了コードで返す: **exit 0 = 差分なし、exit 1 = 差分あり**。stdout は空で、stderr は `-qq` でない限り出る。`-s -q` を併用すると `-q` が優先される (stdout は空、終了コードは差分の有無)。「REV から何か変わったか」をスクリプトで判定するのに使える。他の vcs サブコマンドの `-q` は stdout を出さないだけで、差分の有無の意味は持たない。
 
-PATH フィルタ規則 (**宣言的収束**): 存在しない `PATH` 引数は黙ってスキップされる。全 `PATH` が filter で 0 件になった場合は exit `0` + 空 stdout で終わる — `git diff REV --` のような「全ファイル diff」への broaden は **しない**。`REV` には存在するが working copy で削除済みのファイルを明示的に `PATH` 指定した場合、その削除は表示されない (PATH 無指定の full diff なら表示される)。`-q` 時に全 PATH が filter で消えた場合は exit 0 (= 「報告すべき差分なし」)。
+PATH の扱い: 存在しない `PATH` は黙って無視する。指定した `PATH` が全部無視された場合は stdout が空で exit 0 になり、`git diff REV --` のように全ファイルの差分へ広げることはしない (`-q` の時も exit 0 = 差分なし)。`REV` にはあるが working copy で削除したファイルを `PATH` に明示した場合、その削除は表示されない (`PATH` を指定しない全体の差分では表示される)。`PATH` にはリテラルの path のほか `glob:<pattern>` と `file:<path>` (後述) を書ける。
 
-終了コード (詳細は後述): `0` 成功 / 述語が真 (`vcs diff -q` で差分なしも含む); `1` 述語が偽 (`vcs is`、および `vcs diff -q` で差分ありの場合); `2` usage エラー; `3` VCS 実行エラー (= 「リポではない」「REV 解決不能」を含む); `4` 曖昧; `5` non-fast-forward push (`vcs push` のみ)。
+`--excludes PATTERN` で差分から除外する path を指定できる (複数回指定可。リテラル / `glob:` / `file:` を受け付ける)。`--excludes` を使う時は `PATH` を 1 つ以上指定する (`PATH` 無しで全体から除外する形は受け付けず、exit 2)。フラグは `--` より前に置く。`--` より後ろはフラグに見える語も含めてすべて `PATH` として扱われ、`-` で始まる `PATH` には stderr に警告が出る。
+
+終了コード (全体は後述): `0` 成功 / 述語が真 (`vcs diff -q` の差分なしを含む); `1` 述語が偽 (`vcs is`、`vcs diff -q` の差分あり、`vcs outdated` の stale など); `2` usage エラー; `3` VCS の実行エラー (リポではない、REV を解決できない、を含む); `4` 曖昧または整合性違反; `5` non-fast-forward (`vcs push` / `vcs promote` / `vcs bookmark set`) と `vcs get default-branch-path` の候補が決められない場合。
 
 ```bash
 bump-semver vcs get backend                  # git
 bump-semver vcs get root                     # /path/to/repo
 bump-semver vcs get current-branch           # main
+bump-semver vcs get default-branch           # main
 ROOT=$(bump-semver vcs get root) || exit
 
 bump-semver vcs is clean && bump-semver patch VERSION --write
 if bump-semver vcs is git; then ... fi
 bump-semver vcs is dirty || echo "コミットすべき変更なし"
+bump-semver vcs is on-default-branch && bump-semver vcs push --branch main
 
-bump-semver vcs diff HEAD~1                   # 直前コミットからの全 diff
-bump-semver vcs diff main@origin VERSION      # VERSION の remote main との差分
-bump-semver vcs diff HEAD~1 src lib           # subtree スコープの diff
-bump-semver vcs diff -s HEAD~1                # M/A/D ファイル一覧 (git --name-status 形式)
+bump-semver vcs diff HEAD~1                   # 直前の commit からの全差分
+bump-semver vcs diff main@origin VERSION      # remote の main と比べた VERSION の差分
+bump-semver vcs diff HEAD~1 src lib           # ディレクトリを絞った差分
+bump-semver vcs diff -s HEAD~1                # M/A/D のファイル一覧 (git --name-status 形式)
+# exit 0 なら VERSION に差分なし
 bump-semver vcs diff -q HEAD~1 -- VERSION && echo "VERSION 変更なし"
-                                              # exit 0 ⇔ VERSION に差分なし
+bump-semver vcs diff -q HEAD~1 src/ --excludes 'glob:src/**/*_test.go'
 ```
 
 **`vcs commit`** — 安全側に倒した 3 モードの commit:
 
 | モード | 動作 |
 |---|---|
-| `-m MSG PATH..` | 指定 path を stage + commit。削除済み tracked file は削除として commit される。全く存在しない path は VCS エラーになる (git 文脈に合わせた新デフォルト)。全変更なし → exit 0 (commit せず冪等成功)。`--allow-nonexistent-path` を付けると旧来の「存在しない path を黙ってスキップ (宣言的収束)」挙動に戻る |
-| `-m MSG --staged` | staged / dirty な変更を一括 commit。**git**: index を commit。**jj**: `@` 全体を commit (jj は自動 stage)。内容なし → exit 0 (冪等) |
-| `--amend [-m MSG] [PATH.. \| --staged]` | 新規 commit を作る代わりに直前 commit へ吸収する。上 2 モードと**完全対称** — `--amend` でも `PATH..` / `--staged` 同じ selector を受理する。素の `--amend` は明示 rewrite (gate なし、message-only amend も合法)。吸収範囲は backend で異なる — **git**: staged の index を HEAD に吸収 (未 stage の worktree 変更は **含まない**、`--staged` と同じスコープ)。**jj**: `@` snapshot 全体を `@-` に吸収 (jj は自動 stage なので全変更が吸収対象)。`--amend PATH..` は指定 path のみを吸収 (path モードと同じ「全変更なし → no-op」ルールが効く)。`--amend --staged` は素の `--amend` の明示的シノニム (= 吸収元は index / `@` snapshot そのもの)。`-m` ありで直前メッセージを上書き、なしで保持。等価コマンド: git → `git add -A -- PATHS; git commit --amend [-m\|--no-edit] -- PATHS`、jj → `jj squash --from @ --into @- [-m MSG \| -u] [-- PATHS]` |
+| `-m MSG PATH..` | 指定した path を stage して commit する。削除した tracked file は削除として commit される。どこにも存在しない path は VCS エラー (exit 3)。変更が何も無ければ commit せず exit 0 (冪等)。`--allow-nonexistent-path` を付けると、存在しない path を黙って外す (tracked file を削除した path も外すので、削除を commit したい時は付けない) |
+| `-m MSG --staged` | stage 済み / dirty な変更をまとめて commit する。**git**: index を commit。**jj**: `@` 全体を commit (jj は自動で stage する)。内容が無ければ exit 0 (冪等) |
+| `--amend [-m MSG] [PATH.. \| --staged]` | 新しい commit を作らず、直前の commit に取り込む。上の 2 モードと同じく `PATH..` / `--staged` を受け付ける (詳細は表の下) |
 
-**`-a` / `--all` は意図的に非提供** (DR-0020 安全設計)。jj の「カレントコミット=自動 stage」世界観だと `-a` の unstaged 巻き込み挙動は事故を招きやすいため、`--staged` (全変更を commit) または `PATH..` を明示する形に絞っている。`-a` を渡すと exit 2 + `--staged` / `PATH..` への誘導 hint を返す。
+`--amend` の詳細:
 
-複数の version file 候補を並べて「存在するものだけ commit、無いものはスキップ」したい場合は `--allow-nonexistent-path` を使う:
+- 素の `--amend` は `--staged` と同じ範囲を取り込む。**git**: stage 済みの index を `HEAD` に取り込む (stage していない変更は含まない)。**jj**: `@` の snapshot 全体を `@-` に取り込む (jj は自動で stage するので全変更が対象)
+- `--amend --staged` は素の `--amend` と同じ
+- `--amend PATH..` は指定した path だけを取り込む。path モードと同じく、変更が無ければ何もしない
+- 素の `--amend` は変更が無くてもメッセージだけの amend として実行できる
+- `-m` があれば直前のメッセージを書き換え、無ければそのまま残す
+- 相当するコマンド: git は `git add -A -- PATHS; git commit --amend [-m\|--no-edit] -- PATHS`、jj は `jj squash --from @ --into @- [-m MSG \| -u] [-- PATHS]`
+
+**`-a` / `--all` は意図して持たない**。jj は working copy の変更をすべて自動で stage するので、stage していない変更まで巻き込む `-a` は事故を招きやすい。`--staged` (全変更を commit) か `PATH..` を明示する。`-a` を渡すと exit 2 で、`--staged` / `PATH..` を案内するメッセージを返す。
+
+複数の version file の候補を並べて「存在するものだけ commit し、無いものは飛ばす」には `--allow-nonexistent-path` を使う:
 
 ```bash
-# version 関連ファイルが「あれば commit、無ければスルー」(プロジェクトに依存しない)
+# version 関連のファイルを、あれば commit し、無ければ飛ばす (プロジェクトに依存しない書き方)
 bump-semver vcs commit --allow-nonexistent-path -m "bump version" VERSION Cargo.toml package.json pyproject.toml
 ```
 
-`vcs commit` の終了コード: `0` 成功 or 冪等 no-op; `2` usage エラー (`-m` 欠如 / `-a` 拒否 / `--staged + PATH` / mode 未指定); `3` VCS 実行エラー (リポではない、commit 失敗)。
+`vcs commit` の終了コード: `0` 成功、または変更が無く何もしなかった; `2` usage エラー (`-m` が無い、`-a` の拒否、`--staged` と `PATH` の併用、モードの指定が無い); `3` VCS の実行エラー (リポではない、存在しない path、commit の失敗)。
 
 ```bash
-bump-semver vcs commit -m "bump 1.2.3" VERSION         # VERSION のみ commit
-bump-semver vcs commit --staged -m "release: 1.2.3"     # staged を一括 commit
-bump-semver vcs commit --amend                          # 直前に吸収 (git: index、jj: @)、メッセージ維持
-bump-semver vcs commit --amend -m "release: 1.2.3 (final)"  # 直前のメッセージを更新
-bump-semver vcs commit --amend VERSION                  # VERSION だけを直前に吸収
-bump-semver vcs commit --amend --staged -m "fixup"      # staged を一括で直前に吸収
+bump-semver vcs commit -m "bump 1.2.3" VERSION         # VERSION だけを commit (無ければエラー)
+bump-semver vcs commit --staged -m "release: 1.2.3"     # stage 済みの変更をまとめて commit
+bump-semver vcs commit --amend                          # 直前の commit に取り込む (git: index、jj: @)、メッセージは維持
+bump-semver vcs commit --amend -m "release: 1.2.3 (final)"  # 直前の commit のメッセージを書き換える
+bump-semver vcs commit --amend VERSION                  # VERSION だけを直前の commit に取り込む
+bump-semver vcs commit --amend --staged -m "fixup"      # stage 済みの変更をまとめて直前の commit に取り込む
 ```
 
-**`vcs fetch [REMOTE]`** — 指定 remote (省略時 `origin`) から refs を refresh する。
+**`vcs fetch [REMOTE]`** — 指定した remote (省略時は `origin`) から refs を取得する。
 
 - **git**: `git fetch <remote>`
 - **jj**: `jj git fetch --remote <remote>`
 
-`REMOTE` は positional または `--remote NAME` のいずれかで渡す — 両方同時に指定すると usage error (暗黙の優先順位サプライズを避けるため)。Refspec scope / prune / tag 制御は意図的にラップしていない (= 必要なら素の `git fetch ...` / `jj git fetch ...` を直接使う)。
+`REMOTE` は位置引数か `--remote NAME` のどちらかで渡す。両方を同時に指定すると、どちらが優先されるかで迷わないよう usage エラーにする。refspec の指定 / prune / tag の制御は意図してラップしていない (必要なら素の `git fetch ...` / `jj git fetch ...` を直接使う。`--prune` などを渡すと未知のフラグとして exit 2)。
 
-**`vcs push --branch NAME [--remote REMOTE] [--jj-bookmark-auto-advance]`** — `NAME` を `REMOTE` (省略時 `origin`) に push。`--branch` が canonical。jj users は `--bookmark` でも書ける (jj のネイティブ用語で同義)。同じスロットを共有するため両方同時指定は usage error。
+**`vcs push --branch NAME [--remote REMOTE] [--jj-bookmark-auto-advance]`** — `NAME` を `REMOTE` (省略時は `origin`) に push する。正式なフラグは `--branch` で、jj の利用者は jj の用語どおり `--bookmark` とも書ける。2 つは同じ指定なので、両方を同時に渡すと usage エラー。
 
 | 観点 | 動作 |
 |---|---|
-| 実行 | **git**: `git push <remote> <name>:<name>` (明示 refspec で `push.default` の副作用を排除)。**jj**: `jj git push --bookmark <name> --remote <remote>` の後に `jj git export` を実行 (colocated `.git` の ref 同期)。export 失敗時は 1 回だけ再試行 (一時的な packed-refs lock / HEAD race などはこれで解消する)。再試行も失敗したら exit 3 + 該当 [jj-vcs/jj issue](https://github.com/jj-vcs/jj/issues) (`#493` ref 階層衝突、`#6098` HEAD race、`#6203` packed-refs) を示す復旧 hint を出す |
-| NAME 必須 | 現在の branch / bookmark からの自動推測はしない。明示することで「あれ、結局どの ref を push した?」という事故を構造的に防ぐ |
-| 冪等 | 「remote が既に最新」→ exit 0。git/jj 自身の `Everything up-to-date` / `Nothing changed` 行は stderr に素通しするので、収束が起きたことをユーザが確認できる。DR-0020 の 0-targets-no-op ルール |
-| non-ff | remote が拒否 → **exit 5**。bump-semver は editorial な hint を被せず、git/jj の素 stderr をそのまま流す (kawaz 確定: 復旧 = ユーザ責務)。`fetch` + reconcile で進めるか、本気で remote history を rewrite するなら素の `git push --force-with-lease` を直接叩く。`--force` は非提供 (指定すると exit 2) |
-| `--force` / `--tags` | 非提供。force push は remote history の rewrite で SemVer ヘルパの責務外、tag push は release 自動化 (`gh release create`) 側の仕事 |
-| `--jj-bookmark-auto-advance` | **jj 専用の opt-in**。push 前に bookmark を「公開すべき commit」に自動で進める。clean な `@` (空 working copy) → bookmark を `@-` に。dirty な `@` (非空、通常は describe 済) → bookmark を `@` に。bookmark が存在しない場合は何もせず通常 push に委ね、`ancestors(@)` に居ない (sideways / divergent) 場合は exit 3 + hint で停止する (移動しない)。移動自体は forward-only (`--allow-backwards` は付けない)。git リポで指定した場合は silent no-op (= `--jj-` prefix が「jj 専用」を構造的に示すため git は無視)。**jj 0.39 以上が必要** — DR-0026 で bookmark の移動を jj 公式 `jj bookmark advance` (jj 0.39.0 で導入) に委譲し、bump-semver 側には clean/dirty target 選択と DR-0025 description check のみを残す。**Why**: jj 慣習では bookmark は確定 commit (`@-`) に置き、`@` は使い捨ての working copy。bump のたびに `jj bookmark move` を手で打つ摩擦を構造的に解消するためのフラグ |
+| 実行 | **git**: `git push <remote> <name>:<name>` (refspec を明示し、`push.default` の設定に左右されない)。**jj**: `jj git push --bookmark <name> --remote <remote>` の後に `jj git export` を実行し、colocated 構成の `.git` の ref を揃える |
+| `jj git export` の失敗 | 1 回だけ再試行する (一時的な packed-refs の lock や HEAD の競合はこれで解消する)。再試行でも失敗したら exit 3 で、該当する [jj-vcs/jj の issue](https://github.com/jj-vcs/jj/issues) (`#493` ref 階層の衝突、`#6098` HEAD の競合、`#6203` packed-refs) を示して復旧方法を案内する |
+| NAME は必須 | 現在の branch / bookmark から推測しない。どの ref を push したのか分からなくなる事故を防ぐ |
+| 冪等 | remote が既に最新なら exit 0。git / jj が出す `Everything up-to-date` / `Nothing changed` の行はそのまま stderr に流すので、何も起きなかったことを確認できる |
+| non-fast-forward | remote が拒否したら **exit 5**。git / jj の stderr をそのまま流し、独自の補足は付けない。復旧は利用者が行う (`fetch` して統合する。remote の履歴を本当に書き換えるなら素の `git push --force-with-lease` を直接使う) |
+| `--force` / `--tags` | 持たない (`--force` を渡すと exit 2)。force push は remote の履歴の書き換えで、SemVer のヘルパーが受け持つ範囲の外。tag の push は `vcs tag push` を使う |
+| `--jj-bookmark-auto-advance` | **jj 専用の opt-in**。push の前に bookmark を公開すべき commit まで進める (詳細は表の下)。git リポで指定しても何もしない |
+
+`--jj-bookmark-auto-advance` の詳細 (jj 0.39 以上が必要):
+
+- 移動先は、`@` が clean (空の working copy) なら `@-`、dirty (空でない。通常は describe 済み) なら `@`。clean で bookmark が既に `@` にある場合は動かさず、そのまま push する
+- 移動先の commit に description が無い場合は exit 3 で止まる (jj がその commit の push を拒否するため)。`jj describe` してから再実行する
+- 移動自体は `jj bookmark advance` に任せ、前に進める方向にだけ動かす。bookmark が `ancestors(@)` に無い (横や後ろへの移動になる) 場合は exit 3 で止まり、bookmark は動かさない
+- bookmark が存在しない場合は移動せず、通常の push に進む
+- jj では bookmark を確定した commit (`@-`) に置き、`@` は作業中の working copy として扱うのが慣習。bump のたびに `jj bookmark move` を手で打つ手間を省くためのフラグ
 
 ```bash
 bump-semver vcs fetch                      # origin を fetch
@@ -213,287 +262,329 @@ bump-semver vcs fetch upstream             # 特定の remote を fetch
 bump-semver vcs push --branch main         # main を origin へ
 bump-semver vcs push --branch main --remote upstream
 
-# よく使う release 前 gate (Taskfile パターン):
+# よく使うリリース前の確認 (Taskfile での例):
 bump-semver vcs is clean \
   && bump-semver vcs fetch \
   && bump-semver vcs push --branch main
 
-# jj: bookmark を自動で進めてから push (手動の `jj bookmark move` 不要)
+# jj: bookmark を自動で進めてから push (手で `jj bookmark move` しなくてよい)
 bump-semver vcs push --branch main --jj-bookmark-auto-advance
 ```
 
-`vcs push` の終了コード: `0` 成功 / no-op; `2` usage (`--branch` / `--bookmark` 欠如・両指定、`--force` 指定、positional 引数、未知フラグ、git リポでの `--jj-bookmark-auto-advance`); `3` VCS 実行エラー (unknown remote / network / 再試行しても解消しない jj export 失敗 / `--jj-bookmark-auto-advance` が bookmark を `ancestors(@)` に見出せず拒否); `5` non-fast-forward — 復旧経路は git/jj の stderr を参照。
+`vcs push` の終了コード: `0` 成功 / 何もしなかった; `2` usage エラー (`--branch` / `--bookmark` が無い、または両方指定、`--force` の指定、位置引数、未知のフラグ); `3` VCS の実行エラー (unknown remote、ネットワーク、再試行しても解消しない `jj git export` の失敗、`--jj-bookmark-auto-advance` が移動を拒否した); `5` non-fast-forward (復旧方法は git / jj の stderr を参照)。
 
-**`vcs tag push --rev REV NAME [--remote REMOTE] [--allow-move]`** — `NAME` を `REV` で create / move し、`REMOTE` (省略時 `origin`) に push するまでをアトミックな 1 ステップで実行する。動詞の契約は「return 時点で tag が remote 上で `REV` を指している」。local 作成は手段であって成果物ではないため、tag の lifecycle は remote 上の存在と 1-1 になる (orphan local tag を作らない)。
+**`vcs bookmark set NAME [-r/--rev REV] [--allow-backwards]`** — branch (git) / bookmark (jj) を作成または移動する。`REV` を省略すると git は `HEAD`、jj は `@`。
+
+- `NAME` が無ければ `REV` に作成する。既に `REV` にあれば何もしない (冪等)
+- `NAME` が `REV` の祖先にあれば fast-forward で進める。それ以外 (後ろや横への移動) は exit 5 で、`--allow-backwards` を付けた時だけ無条件に移動する
+- **git**: `git merge-base --is-ancestor` で確認してから `git update-ref refs/heads/<NAME> <SHA>` を実行する。別の worktree で `NAME` を checkout していても動く (その worktree では pull / reset するまで "branch is ahead" と表示される)
+- **jj**: `jj bookmark set <NAME> -r <REV>` を実行する (`--allow-backwards` は同名のフラグとして渡す)
+- `origin/main` と `main@origin` は backend に合わせて読み替える
+
+終了コード: `0` 成功 (既に `REV` にある場合を含む); `2` usage エラー (`NAME` が無い・形式が不正、`--rev` の値が空); `3` VCS の実行エラー (REV を解決できない、ref の書き込みの競合、リポではない); `5` non-fast-forward。
+
+**`vcs promote`** — default branch (jj では bookmark) を、今作業している commit まで進める。push はしないので、共有するには続けて `vcs push --branch <default>` を実行する。
+
+- 前に進める方向にだけ動かす。default branch に今の commit が含まない commit がある場合は exit 5。先に `vcs sync --onto <default>` で取り込む
+- **git**: 祖先かを確認してから `git update-ref refs/heads/<default> <今の commit の SHA>` を実行する。main worktree で default branch を checkout していても動く (main worktree では pull / reset するまで "branch is ahead" と表示される)
+- **jj**: `jj bookmark set <default> -r @-` を実行する
+
+終了コード: `0` 成功 (既に今の commit にある場合を含む); `2` usage エラー (位置引数); `3` VCS の実行エラー、またはリポではない; `5` non-fast-forward。
+
+**`vcs sync --onto REF`** — 現在の branch / workspace を `REF` の上に rebase する。副作用を予測しやすくするため、`--onto` は必須で、default branch を自動では選ばない。
+
+- **git**: 現在の branch で `git rebase <REF>`
+- **jj**: workspace 全体に対して `jj rebase -d <REF>`
+- conflict は exit 3 で返す。解消は git / jj の通常の手順で行う
+
+終了コード: `0` 成功; `2` usage エラー (`--onto` の値が空、位置引数); `3` VCS の実行エラー (conflict、未知の ref、リポではない)。
+
+```bash
+bump-semver vcs bookmark set my-feature                # 今の commit (git: HEAD、jj: @) に作成・移動
+bump-semver vcs bookmark set my-feature -r HEAD~1 --allow-backwards
+
+# linked worktree での作業を default branch に反映して push する
+bump-semver vcs sync --onto origin/main \
+  && bump-semver vcs promote \
+  && bump-semver vcs push --branch main
+```
+
+**`vcs tag push --rev REV NAME [--remote REMOTE] [--allow-move]`** — tag `NAME` を `REV` に作成 (または移動) し、`REMOTE` (省略時は `origin`) に push するまでを 1 つの操作として行う。成功して戻った時点で、remote 上の tag が `REV` を指していることを保証する。local の tag は手段であって目的ではないので、remote に push されない local tag を残さない。
 
 | 観点 | 動作 |
 |---|---|
-| 実行 | **git**: `git tag NAME REV` (`--allow-move` の場合は `git tag -f`) の後に `git push origin refs/tags/NAME` (`--allow-move` 時のみ `--force`)。**jj**: `jj tag set NAME -r REV` (移動時は `--allow-move`) → `jj git export` → `git -C <git_target> push ...`。jj 0.41 が tag 単位の push primitive を持たないため native git push を使う (DR-0020 line 70 で「create は jj tag set / push は native git」と確定) |
-| 同 rev 再 push | local が既に同じ REV を指している → local create はスキップして push は実行。**片落ちリカバリ**: local にはあるが前回の push が remote に届く前に落ちた可能性を救う。remote も同じなら push は素の no-op |
-| 別 rev でフラグなし | **exit 4** で side-effect なし (local の move も push も行わない)。一般 VCS エラー (`3`) と分離してあるので呼び側で整合性違反を別扱いできる |
-| 別 rev で `--allow-move` | local を `--force` 相当で移動 + remote に force-push。`--force-with-lease` は tag ref に remote-tracking ref が無いため lease が成立せず `--force` と安全性は変わらない。すでに `--allow-move` (明示 opt-in) + 別 rev 検知 (= 何を上書きするか分かっている) でガード済み |
-| 不正 REV | 解決失敗 → **exit 3** で side-effect 前。「tag が drift した」(4) / 「git/jj 故障」(3 + 素 stderr) と区別可能 |
-| `--force` / `--tags` / `--all` | 非提供。`--force` は粗すぎる (同 rev 冪等な reconcile と別 rev rewrite を区別できない) ため `--allow-move` が精密な opt-in。bulk 操作はスコープ外 (DR-0020 line 91) |
+| 実行 | **git**: `git tag NAME REV` (`--allow-move` の時は `git tag -f`) の後に `git push origin refs/tags/NAME` (`--allow-move` の時だけ `--force`)。**jj**: `jj tag set NAME -r REV` (移動する時は `--allow-move`) → `jj git export` → git で push する。jj (0.41 時点) には tag を個別に push する手段が無いため |
+| 同じ rev への再 push | local の tag が既に `REV` を指していれば、local の作成は飛ばして push だけ行う。前回、local の作成後に push が失敗した状態から回復できる。remote も同じなら何も起きない |
+| 別の rev (フラグなし) | **exit 4** で、副作用なし (local の移動も push もしない)。一般の VCS エラー (`3`) と分けてあるので、呼び出し側で整合性違反を区別できる |
+| 別の rev (`--allow-move`) | local を移動し、remote に force-push する。tag の ref には remote-tracking ref が無く、`--force-with-lease` にしても安全性は変わらないので `--force` を使う。`--allow-move` の明示と、事前の別 rev の検出で守っている |
+| 不正な REV | 解決に失敗した時点で **exit 3** (副作用の前)。tag のずれ (4) とも、git / jj の失敗 (3、git / jj の stderr 付き) とも区別できる |
+| `--force` / `--tags` / `--all` | 持たない。`--force` では同じ rev の再 push と別 rev への書き換えを区別できないので、移動は `--allow-move` で明示する。一括操作は扱わない |
 
-**`vcs tag delete NAME [--remote REMOTE]`** — local と remote 両方から tag を削除する。DR-0020 line 74 の `rm -f` セマンティクスに従って冪等: 動詞の意図は「NAME に tag が無い状態」への収束であり、既に無ければ目的達成済みなので片側 / 両側不在は exit 0。
+**`vcs tag delete NAME [--remote REMOTE]`** — local と remote の両方から tag を削除する。`rm -f` と同じく冪等で、どちらか一方または両方に tag が無くても exit 0。
 
-- **git**: local 存在を `git rev-parse -q --verify refs/tags/NAME` で事前判定 (素の `git tag -d NAME` は不在で失敗するため) → `git push origin :refs/tags/NAME` (git 自身の「deleting a non-existent ref」は exit 0 — remote layer は構造的に冪等)
-- **jj**: `jj tag delete NAME` は native で冪等 ("No matching tags" → exit 0) なのでそのまま実行 → `jj git export` → 同じ `git push origin :refs/tags/NAME`
-- 真の remote 失敗 (unknown remote / network down) は exit 3。local 側の side-effect は既に走っている可能性があるが、許容する非対称: 典型的なユースケースは「remote は健全で、ただ古い local tag を片付けたい」であり、「remote ack 後にしか local も消さない」案は稀なクリーンリトライのために頻繁な摩擦を生む
-- `--allow-missing` は**非提供** — 既に冪等なので存在しても no-op になる (DR-0020 line 92)
+- **git**: `git rev-parse -q --verify refs/tags/NAME` で local に tag があるかを確かめてから削除する (素の `git tag -d NAME` は tag が無いと失敗するため)。続けて `git push origin :refs/tags/NAME` を実行する (remote に無い tag の削除も git は exit 0 を返す)
+- **jj**: `jj tag delete NAME` (tag が無くても exit 0) → `jj git export` → 同じく `git push origin :refs/tags/NAME`
+- remote 側の本当の失敗 (unknown remote、ネットワーク断) は exit 3。この時、local の tag は既に消えていることがある。「remote は正常で、古い local の tag を片付けたい」という典型的な使い方を優先し、remote の成功を確かめてから local を消す方式は取っていない
+- `--allow-missing` は持たない (もともと冪等なので不要)
 
 ```bash
+# HEAD を v1.2.3 として tag し、origin に push
 bump-semver vcs tag push --rev HEAD v1.2.3
-                                                # HEAD を v1.2.3 として tag、origin に push
+# v1.2.3 を 1 commit 前に移動する (force-push)
 bump-semver vcs tag push --rev HEAD~1 v1.2.3 --allow-move
-                                                # v1.2.3 を 1 commit 後退させる (force-push)
+# main を tag し、origin 以外の remote に push
 bump-semver vcs tag push --rev main v1.2.3 --remote upstream
-                                                # main を tag、非デフォルト remote へ
-bump-semver vcs tag delete v0.9.0               # local + origin から削除 (冪等)
+# local と origin から削除 (冪等)
+bump-semver vcs tag delete v0.9.0
 ```
 
-`vcs tag push` の終了コード: `0` 成功 (同 rev 再 push の冪等成功を含む); `2` usage (NAME / `--rev` 欠如、NAME の形式不正、`--force` 指定、余分な positional); `3` VCS 実行エラー (REV 不正 / unknown remote / network); `4` 整合性違反 (`--allow-move` 無しで既存 tag が別 rev)。`vcs tag delete` は `0` 成功 or 既に不在; `2` usage; `3` VCS エラー。
+`vcs tag push` の終了コード: `0` 成功 (同じ rev への再 push を含む); `2` usage エラー (`NAME` / `--rev` が無い、`NAME` の形式が不正、`--force` の指定、余分な位置引数); `3` VCS の実行エラー (不正な REV、unknown remote、ネットワーク); `4` 整合性違反 (`--allow-move` 無しで、既存の tag が別の rev を指している)。`vcs tag delete` は `0` 成功、または既に無い; `2` usage エラー; `3` VCS の実行エラー。
 
-**`vcs get latest-tag [--include-prerelease] [--repository REPO] [--json]`** および **`vcs get latest-release [--include-prerelease] [--repository REPO] [--json]`** ([DR-0032](./docs/decisions/DR-0032-vcs-get-latest-by-source-verb.md)) — SemVer 最大の tag / GitHub Release を出力する。source 軸 (tag list か Release オブジェクトか) は verb 名に畳まれ、各 verb は単一の責務を持つ。1-liner ergonomic な等価形 `vcs:latest-tag([REPO])` / `vcs:latest-release([REPO])` も入力 record として使用可能 ([vcs: 入力](#vcs-入力) 参照)。
+**`vcs get latest-tag [--include-prerelease] [--repository REPO] [--json]`** および **`vcs get latest-release [--include-prerelease] [--repository REPO] [--json]`** ([DR-0032](./docs/decisions/DR-0032-vcs-get-latest-by-source-verb.md)) — SemVer として最大の tag / GitHub Release を出力する。tag の一覧から探すか、GitHub Release から探すかを key の名前で分けている。同じ値は入力の `vcs:latest-tag([REPO])` / `vcs:latest-release([REPO])` でも取れる (オプションを持たない簡易形、[vcs: 入力](#vcs-入力) 参照)。
 
-| フラグ | デフォルト | 意味 |
+| フラグ | 既定 | 意味 |
 |---|---|---|
-| `--repository REPO` | cwd VCS / repo | 外部対象: `owner/repo` (GitHub 短縮、`https://github.com/...` に展開) or HTTPS/SSH フル URL。`latest-tag` は `git ls-remote --tags` (gh 不要)、`latest-release` は `gh release list -R` (gh 必須) |
-| `--include-prerelease` | 除外 | pre-release tag (`v1.2.3-rc.1` 等) を含める |
-| `--json` | bare SemVer | `get --json` と同一の 12-field schema (`{"name":..., "version":..., "semver":..., "major":..., ...}`)。`.version` は raw tag 文字列を保持、`.semver` は canonical bare 形、`.name` は `pkf-tasks@0.0.13` 形式の monorepo prefix を抽出 |
+| `--repository REPO` | cwd のリポ | 対象とする外部のリポ: `owner/repo` (GitHub の短縮形、`https://github.com/...` に展開する)、または HTTPS / SSH の URL。`latest-tag` は `git ls-remote --tags` (gh は不要)、`latest-release` は `gh release list -R` (gh が必要) を使う |
+| `--include-prerelease` | 除外 | pre-release の tag (`v1.2.3-rc.1` など) も対象にする |
+| `--json` | SemVer のみ | `get --json` と同じ 12 フィールドの JSON (`{"name":..., "version":..., "semver":..., "major":..., ...}`)。`.version` は tag の文字列そのまま、`.semver` は prefix を除いた SemVer、`.name` は `pkf-tasks@0.0.13` のような monorepo 形式の tag から取り出した prefix |
 
 ```bash
-bump-semver vcs get latest-tag                       # cwd: 1.2.3 (bare SemVer)
-bump-semver vcs get latest-tag --json | jq -r .version  # raw tag 文字列 (e.g. v1.2.3)
+bump-semver vcs get latest-tag                       # cwd: 1.2.3 (SemVer のみ)
+bump-semver vcs get latest-tag --json | jq -r .version  # tag の文字列そのまま (例 v1.2.3)
 bump-semver vcs get latest-tag --include-prerelease  # v1.2.3-rc.1 も対象
+# 外部のリポ (git ls-remote --tags)
 bump-semver vcs get latest-tag --repository kawaz/pkf-tasks
-                                                     # 外部 repo (git ls-remote --tags)
-bump-semver vcs get latest-release                   # cwd repo: 最大 GitHub Release (gh 必須)
+bump-semver vcs get latest-release                   # cwd のリポ: 最大の GitHub Release (gh が必要)
+# 外部のリポの GitHub Release を JSON で
 bump-semver vcs get latest-release --repository kawaz/bump-semver --json
-                                                     # 外部 GitHub Release、structured output
 
-# 入力 record 経路 (DR-0032 の 1-liner):
-bump-semver compare gt VERSION 'vcs:latest-tag()'    # release 準備済? (1-liner)
-bump-semver get 'vcs:latest-release(kawaz/pkf-tasks)' # 外部 repo の最新 Release
+# 入力として使う 1 行の形:
+bump-semver compare gt VERSION 'vcs:latest-tag()'    # 最新の tag より上がっているか
+bump-semver get 'vcs:latest-release(kawaz/pkf-tasks)' # 外部のリポの最新 Release
 ```
 
-終了コード: `0` 成功; `2` usage (余分な positional); `3` VCS / gh subprocess エラー OR `latest-release` で `gh` 未インストール。
+終了コード: `0` 成功; `2` usage エラー (余分な位置引数); `3` VCS / gh の実行エラー、`latest-release` で `gh` が無い、または SemVer として読める tag / Release が 1 つも無い。
 
-`--vcs jj|git|auto` は引き続き有効。colocated 構成で git 側を見たい場合は `bump-semver vcs get backend --vcs git` (または `vcs is git --vcs git`) で強制できる。
+`--vcs jj|git|auto` もここで使える。colocated 構成で git 側を見たい場合は `bump-semver vcs get backend --vcs git` (または `vcs is git --vcs git`) のように強制できる。
 
-**`vcs get repository [--remote NAME]`** および **`vcs get repository-url [--remote NAME]`** ([DR-0041](./docs/decisions/DR-0041-vcs-get-repository.md)) — remote 由来のリポジトリ識別子。`basename $(git remote get-url origin) .git` の手組み (と jj / linked worktree / named workspace 各々の分岐) を書かずに済む。`repository` は `owner/repo` slug (GitHub の正準形; GitLab subgroup は全セグメントを保持 — `group/sub/repo`)、`repository-url` は同じ remote を `https://host/owner/repo` に正規化した形で、ブラウザで開く・リリースノートへの埋め込みに使える。`vcs get repository` の出力は `vcs get latest-tag --repository <R>` がそのまま受け取れる形式なので、整形なしで合成できる。
+**`vcs get repository [--remote NAME]`** および **`vcs get repository-url [--remote NAME]`** ([DR-0041](./docs/decisions/DR-0041-vcs-get-repository.md)) — remote から導いたリポジトリの識別子。`basename $(git remote get-url origin) .git` のような処理 (と jj / linked worktree / named workspace ごとの分岐) を自前で書かずに済む。`repository` は `owner/repo` 形式 (GitHub の標準的な形。GitLab の subgroup はすべての階層を残す: `group/sub/repo`)、`repository-url` は同じ remote を `https://host/owner/repo` に正規化したもので、ブラウザで開く時やリリースノートに埋め込む時に使える。`vcs get repository` の出力は `vcs get latest-tag --repository <R>` がそのまま受け取れる形なので、整形せずに組み合わせられる。
 
-| 観点 | 挙動 |
+| 観点 | 動作 |
 |---|---|
-| remote 選択 | `--remote NAME` で明示指定。無指定時: `origin` が設定されていれば採用; `origin` 不在で remote が丁度 1 個ならそれを採用; `origin` 不在で 0 個 or 2 個以上は ambiguous (exit 4) |
-| URL 正規化 | scp 風 (`git@host:path`)、`ssh://`、`git://`、`http(s)://` を受理。user info を除去、scheme を `https` に置換、host の port は保持 (self-hosted forge の非標準 port も壊れない)、末尾の `.git` / `/` を除去 |
-| ローカル remote | ローカルファイルシステムパス (`/path/to/repo`, `file://...`) を指す remote には slug を導出できる forge host が無い — exit 3 で、raw 値が欲しい場合は `git remote get-url <name>` を使う旨のメッセージを出す |
+| remote の選択 | `--remote NAME` で明示する。指定が無い時: `origin` があればそれを使う。`origin` が無く remote が 1 つだけならそれを使う。`origin` が無く remote が 0 個または 2 個以上なら曖昧 (exit 4) |
+| URL の正規化 | scp 形式 (`git@host:path`)、`ssh://`、`git://`、`http(s)://` を受け付ける。user info を除き、scheme を `https` にし、host の port は残し (標準でない port の self-hosted forge でも壊れない)、末尾の `.git` / `/` を除く |
+| local の remote | local の filesystem の path (`/path/to/repo`、`file://...`) を指す remote には owner/repo を導ける forge の host が無いので exit 3。生の値が欲しい場合は `git remote get-url <name>` を使うよう案内する |
 
 ```bash
 bump-semver vcs get repository                        # kawaz/bump-semver
-bump-semver vcs get repository-url                     # https://github.com/kawaz/bump-semver
-bump-semver vcs get repository --remote upstream        # 非デフォルト remote の slug
+bump-semver vcs get repository-url                    # https://github.com/kawaz/bump-semver
+bump-semver vcs get repository --remote upstream      # origin 以外の remote の owner/repo
+# latest-tag の外部リポ指定と組み合わせる
 bump-semver vcs get latest-tag --repository "$(bump-semver vcs get repository --remote upstream)"
-                                                        # latest-tag の外部 repo 検索と合成
 ```
 
-終了コード: `0` 成功; `2` usage (`--remote` を他の key と併用、`--remote` の値が空); `3` VCS subprocess エラー、明示 `--remote` の解決失敗、またはローカルファイルシステム remote URL; `4` remote 選択が ambiguous (`origin` 不在で 0 個 or 2 個以上)。
+終了コード: `0` 成功; `2` usage エラー (`--remote` を他の key と併用、`--remote` の値が空); `3` VCS の実行エラー、明示した `--remote` を解決できない、または local の filesystem を指す remote URL; `4` remote を選べない (`origin` が無く、候補が 0 個または 2 個以上)。
 
-**`vcs outdated FROM TO[..]`** ([DR-0027](./docs/decisions/DR-0027-derived-sync-mini-dsl-and-regex-reject.md) / [DR-0028](./docs/decisions/DR-0028-glob-backref-spec-v0.1.0-adoption.md)、仕様 [glob-backref v0.1.0](./docs/specs/glob-backref-v0.1.0.md)) — predicate: 派生ファイル `TO` が正本 `FROM` 以上に新しいかを committer-timestamp で比較する (= 既存の翻訳 lag チェックを verb 化した形)。stale → exit 1。DR-0024 の `glob:` を拡張した mini-DSL: FROM 側の可変パーツ (`*` / `**` / `{a,b,c}` / `[abc]`) が **登場順** にキャプチャされ、TO 側で `$N` / `${N}` で参照できる。TO の `{a,b,c}` は **必須展開** (全展開先が存在しないと fail); TO の `*` / `**` / `[]` は **任意の filesystem 検出** (マッチ無しは silent skip)。`?` は MVP scope 外 (仕様 §2.1、v0.3+ で検討予定) で、pattern syntax error として reject される。`--explain` で `(source → derived)` の完全展開 + 鮮度ステータスを表示できる (= 診断モード、stale でも exit 0)。`--strict` で リテラル FROM が 0 件マッチ時に exit 1 (= デフォルトは警告のみで exit 0)。
+**`vcs outdated FROM TO[..]`** (仕様 [glob-backref v0.1.0](./docs/specs/glob-backref-v0.1.0.md)) — 述語: 派生ファイル `TO` が正本 `FROM` と同じかそれより新しいかを、committer の時刻で比べる。古ければ (stale) exit 1。`glob:` を拡張したパターンを使える: FROM 側の可変部分 (`*` / `**` / `{a,b,c}` / `[abc]`) を登場順にキャプチャし、TO 側で `$N` / `${N}` として参照できる。`?` は使えず、pattern syntax error (exit 2) になる。`--explain` で `(source → derived)` の全展開と鮮度を表示する (診断用で、stale でも exit 0)。`--strict` を付けると、リテラルの FROM が 1 つもマッチしない時に exit 1 になる (付けなければ警告だけで exit 0)。
 
-| 観点 | 挙動 |
+| 観点 | 動作 |
 |---|---|
-| FROM の形 | リテラルパス (`README.md`) または `glob:<pattern>` (複数 source)。キャプチャは source ごと |
-| TO の形 | 1 ペアにつき複数指定可。各 TO は `$N` / `{}` / `glob:` / リテラル混在 OK。FROM 自身は自身の派生集合から自動除外 (per-source) |
-| ペア区切り | ペア間は `--`。単一ペアなら `--` 省略可。N≥2 ペアでは各ペアの前に `--` 必須 |
-| backref 番号 | `*` / `**` / `{}` / `[]` 各 1 つが `$N` の 1 番を消費 (登場順)。`$0` / `${0}` は match path 全体。N≥10 は `${N}` 必須、`$10` は ambiguous で reject。範囲外 N は空文字 |
-| 鮮度判定 | `derived_ts < source_ts` で stale (既存翻訳 check と同方式)。未追跡は ts=0 → 「無限に古い」扱い |
-| `**` のゼロセグメント | `**` は 0 セグメントマッチを許容、その場合 `$N` の値は `.`。`path.Clean` と組合せで `${1}/foo` が root マッチ時に `/foo` (絶対 path) に化けるのを防ぐ |
-| TO `glob:` エスケープ | TO が `glob:` で始まる場合、キャプチャ値の glob meta は char-class で wrap される (`a*b` → `a[*]b`) ので 2 段目 walk で literal として扱われる。template 自体の `*` / `**` / `{}` / `[]` は glob として生きる |
-| `--explain` | `source → derived [status]` 行を出力。status は `fresh` / `stale: N commit(s) behind` / `missing, will fail` / `untracked: derived has no commit ts` |
-| `--strict` | リテラル FROM が 0 件 → exit 1 (= release-gate での typo 検知用)。デフォルトは警告だけ出して exit 0 (= 後方互換) |
-| shell エスケープ | `$N` / `{}` / `--` は shell の特殊文字。FROM/TO は **必ず single quote** すること (bump-semver 側はエスケープ解釈しない、DR-0024 §10.7) |
+| FROM の形 | リテラルの path (`README.md`) または `glob:<pattern>` (複数の正本)。キャプチャは正本ごと |
+| TO の形 | 1 ペアに複数書ける。`$N` / `{}` を含むリテラルの path、または `glob:` で始まるパターン。FROM 自身は、自分の派生ファイルの集合から自動で除く |
+| TO の展開 | `{a,b,c}` はすべて展開し、どれかが無ければ missing。`glob:` で始まる TO では `*` / `**` / `[]` でファイルを探し、見つからなければ無視する。`glob:` で始まらない TO は、キャプチャを埋めた後のリテラルの path として扱う |
+| ペアの区切り | ペアの間は `--`。1 ペアなら `--` は省略できる。2 ペア以上では各ペアの前に `--` が必要 |
+| backref の番号 | `*` / `**` / `{}` / `[]` がそれぞれ登場順に `$N` の番号を 1 つ使う。`$0` / `${0}` はマッチした path 全体。10 以上は `${N}` と書く (`$10` は曖昧なのでエラー)。範囲外の N は空文字 |
+| 鮮度の判定 | `derived_ts < source_ts` なら stale。commit されていない派生ファイルは untracked (stale と同じく exit 1) |
+| `**` の 0 階層 | `**` は 0 階層にもマッチし、その時の `$N` は `.`。`${1}/foo` は `foo` として扱われ、`/foo` (絶対 path) にはならない |
+| `glob:` の TO とキャプチャ | `glob:` で始まる TO では、キャプチャした値に含まれる glob のメタ文字を文字クラスで囲み (`a*b` → `a[*]b`)、リテラルとして扱う。テンプレート自身の `*` / `**` / `{}` / `[]` は glob として働く |
+| `--explain` | `source → derived [status]` の行を出力する。status は `fresh: derived ts >= source ts` / `stale: derived N commit(s) behind source` / `missing, will fail` / `untracked: derived has no commit ts` |
+| `--strict` | リテラルの FROM が 0 件なら exit 1 (リリース前の確認で typo を検出する用途)。付けなければ警告を出して exit 0 |
+| シェルのエスケープ | `$N` / `{}` はシェルの特殊文字なので、FROM / TO は **必ず single quote で囲む** (bump-semver 側ではエスケープを解釈しない) |
 
 ```bash
-# T1 bundle (TypeScript src/ → コンパイル先 lib/)。$1 = ** segment、$2 = *。
+# TypeScript の src/ → コンパイル先の lib/ ($1 = ** の部分、$2 = * の部分)
 bump-semver vcs outdated 'glob:src/**/*.ts' 'lib/$1/$2.js'
 
-# T2 翻訳 (1 正本に対し複数の必須派生)
+# 翻訳 (1 つの正本に対し、必須の派生ファイルが複数)
 bump-semver vcs outdated README.md 'README-{ja,en}.md'
 
-# T3 codegen (proto/ → generated/、深いパスを保持)
+# コード生成 (proto/ → generated/、深い path をそのまま保つ)
 bump-semver vcs outdated 'glob:proto/**/*.proto' 'generated/$1/$2.pb.go'
 
-# 集約: 3 ペアを 1 コマンドで
+# 3 ペアを 1 コマンドで
 bump-semver vcs outdated \
   -- 'glob:src/**/*.ts'       'lib/$1/$2.js' \
   -- README.md                 'README-{ja,en}.md' \
   -- 'glob:proto/**/*.proto'   'generated/$1/$2.pb.go'
 
-# 診断: 完全展開 + 派生ごとの鮮度状況
+# 診断: 全展開と派生ファイルごとの鮮度
 bump-semver vcs outdated --explain 'glob:src/**/*.ts' 'lib/$1/$2.js'
 # →
 # src/foo.ts      →  lib/foo.js      [fresh: derived ts >= source ts]
 # src/sub/bar.ts  →  lib/sub/bar.js  [missing, will fail]
 
-# Release-gate: リテラル FROM の typo (= `README-ja.MD` 等) を exit 1 で検知
+# リリース前の確認: リテラルの FROM の typo (例 `README-ja.MD`) を exit 1 で検出
 bump-semver vcs outdated --strict README.md 'README-{ja,en}.md'
 ```
 
-`vcs outdated` の終了コード: `0` 全派生が fresh (または `--explain` モードで status に関わらず。引数なし `vcs outdated` は help を表示して exit 0); `1` 1 つ以上の派生が stale / missing / untracked、または `--strict` 指定でリテラル FROM が 0 件; `2` usage error (ペア形式不正、`$10` ambiguous、backref 形式不正); `3` VCS subprocess error (リポ外、等)。MVP 範囲外 (= spec v0.1.0、需要ベースで別 DR): `regex:` プレフィックス (= 明示的に却下、根拠は DR-0027 参照)、`{}` ネスト、`[^...]` complement char class、named capture `${name:pattern}`、`cmd:` GENERATOR スキーム、cross-source 自動除外、特殊文字を含む病的ファイル名。
+`vcs outdated` の終了コード: `0` すべての派生ファイルが fresh (`--explain` では status によらず 0。引数なしの `vcs outdated` は help を表示して 0); `1` stale / missing / untracked の派生ファイルが 1 つ以上ある、または `--strict` でリテラルの FROM が 0 件; `2` usage エラー (ペアの形式が不正、`$10` (曖昧)、backref の形式が不正、使えないパターン構文 `?` / `{}` の入れ子 / `[^...]`); `3` VCS の実行エラー (リポの外など)。`*` / `{` / `}` / `,` / `[` / `]` / `?` / `~` を文字として含むファイル名は対象外で、正しく扱えないことがある。
 
 ### フラグ
 
 | フラグ | 説明 |
 |---|---|
-| `-C`, `--cwd PATH`     | 実行前に `PATH` へ移動する (global。サブコマンド/action の前後どこにでも置ける) |
-| `--pre PRE`            | pre-release 識別子を設定 (例 `--pre rc.0`) |
-| `--no-pre`             | pre-release を削除 |
-| `--build-metadata META`| build metadata を設定 (例 `--build-metadata sha.abc`) |
-| `--no-build-metadata`  | build metadata を削除 |
-| `--write`              | bump 結果を各 FILE 入力に書き戻す (`major` / `minor` / `patch` / `pre` のみ) |
-| `--vcs jj\|git\|auto`    | `vcs:` 入力の VCS を強制指定 (default: `auto`) |
-| `--define-rule PATTERN` | `PATTERN` (絶対 / 相対 path、basename、`glob:<pattern>`) にマッチする SOURCE 用のカスタム抽出ルールを開く。[カスタムルール](#カスタムルール---define-rule) 参照 |
-| `--format FMT`         | rule body: source の形式 `text\|json\|yaml\|toml\|xml` |
-| `--version-path DOTPATH` | rule body: `json\|yaml\|toml\|xml` の version field path (例 `$.version`) |
-| `--version-regex REGEX` | rule body: `text` 用の version regex (capture group ちょうど 1 個) |
-| `--name-path DOTPATH`  | rule body: optional なパッケージ名 path |
-| `--name-regex REGEX`   | rule body: optional なパッケージ名 regex |
-| `--glob-dotfile`       | `glob:` で dotfile を含む (`=true` / `=false` 必須) |
-| `--glob-gitignored`    | `glob:` で `.gitignore` を尊重 (`=true` / `=false` 必須、default true) |
-| `--glob-ignorecase`    | `glob:` で大文字小文字を無視 (bare = true) |
-| `--no-hint`            | 全 `hint:` 行を抑制 (fallback match / unsupported file / 「files not modified」) |
-| `-q`, `--quiet`        | stdout と全 `hint:` 行を抑制 |
-| `--quiet-all`          | stdout / hint / エラー出力をすべて抑制 (debug 時注意。`-qq` は `-q` の重ね指定として機能) |
-| `--json`               | `get` / `major` / `minor` / `patch` / `pre` の出力を構造化 JSON にする (`compare` では不可) |
+| `-C`, `--cwd PATH`     | 実行前に `PATH` へ移動する (global。サブコマンドやアクションの前後どこに置いてもよい) |
+| `--pre PRE`            | pre-release の識別子を設定する (例 `--pre rc.0`) |
+| `--no-pre`             | pre-release を削除する |
+| `--build-metadata META`| build metadata を設定する (例 `--build-metadata sha.abc`) |
+| `--no-build-metadata`  | build metadata を削除する |
+| `--write`              | bump の結果を各 FILE 入力に書き戻す (`major` / `minor` / `patch` / `pre` のみ) |
+| `--vcs jj\|git\|auto`  | `vcs:` 入力と `vcs` サブコマンドの backend を強制する (既定 `auto`) |
+| `--define-rule PATTERN` | `PATTERN` (絶対 / 相対 path、basename、`glob:<pattern>`) にマッチする入力ファイル用の独自の抽出ルールを始める。[カスタムルール](#カスタムルール---define-rule) 参照 |
+| `--format FMT`         | ルールの本体: 入力ファイルの形式 `text\|json\|yaml\|toml\|xml` |
+| `--version-path DOTPATH` | ルールの本体: `json\|yaml\|toml\|xml` での version の位置 (例 `$.version`) |
+| `--version-regex REGEX` | ルールの本体: version を取り出す regex (第 1 capture group を使う。ファイル中でちょうど 1 回マッチする必要がある) |
+| `--name-path DOTPATH`  | ルールの本体: パッケージ名の位置 (任意) |
+| `--name-regex REGEX`   | ルールの本体: パッケージ名を取り出す regex (任意) |
+| `--glob-dotfile`       | `glob:` で dotfile を含める (`=true` / `=false` の指定が必須) |
+| `--glob-gitignored`    | `glob:` で `.gitignore` に従う (`=true` / `=false` の指定が必須、既定 true) |
+| `--glob-ignorecase`    | `glob:` で大文字小文字を区別しない (値なしで true) |
+| `--no-hint`            | `hint:` 行をすべて出さない |
+| `-q`, `--quiet`        | stdout と `hint:` 行を出さない。`get` の値は出す。`vcs diff` では差分の有無を終了コードで返す |
+| `--quiet-all`          | stdout / hint / エラー出力をすべて出さない (`-qq` と同じ)。`get` の値は出す。デバッグ時は注意 |
+| `--json`               | `get` / `major` / `minor` / `patch` / `pre` / `--version` / `vcs get latest-tag` / `vcs get latest-release` の出力を JSON にする (`compare` では使えない) |
 | `--version`, `-V`      | バイナリのバージョン |
 | `--help`, `-h`         | 短いヘルプ (1 画面) |
-| `--help-full`          | 完全リファレンス (Supported file formats / 全 Examples / Exit codes 等) |
-| `<action> --help`      | アクション固有の詳細 help (`bump-semver patch --help` / `compare --help` 等) |
+| `--help-full`          | 完全なリファレンス (対応ファイル形式、全 Examples、終了コードなど) |
+| `<コマンド> --help`    | コマンドごとの詳細 (`bump-semver patch --help` / `compare --help` / `vcs get --help` など) |
 
-排他: `--pre` と `--no-pre` 同時指定はエラー、`--build-metadata` と `--no-build-metadata` 同時指定はエラー、`--write` と `get` / `compare` の組み合わせはエラー。
+同時に指定できない組み合わせ: `--pre` と `--no-pre`、`--build-metadata` と `--no-build-metadata`。`get` と `compare` は `--write` / `--pre` / `--build-metadata` を受け付けない (`get` で pre-release / build metadata を取り除いて出力するには `--no-pre` / `--no-build-metadata` を使う)。
 
-`-q` / `-qq` / `--no-hint` は排他チェックなし: `-qq` は `-q` の上位互換、`-q` は `--no-hint` の上位互換 (両方指定でも黙って吸収)。`compare` は元々 stdout を持たないので `-q` は stdout 抑制部分は no-op。
+`-q` / `-qq` / `--no-hint` は同時に指定してもエラーにならない: `-qq` は `-q` を、`-q` は `--no-hint` を含む。`compare` はもともと stdout に何も出さないので、`-q` の stdout を消す部分は効果が無い。`get` は値そのものが成果物なので、`-q` / `-qq` でも値を出す (`ref=$(bump-semver get FILE -qq 2>/dev/null)` で空文字を受け取らないため)。`-q` は hint を、`-qq` はさらにエラー出力を消す。
 
-`bump-semver` は通常の stdout に加えて状況に応じて stderr に `hint:` 行を 1 つ以上出力する。すべての hint は共通の `hint:` prefix を持ち、`--no-hint` / `-q` / `-qq` で一括抑制される。現状の hint 一覧:
+`bump-semver` は通常の stdout に加えて、状況に応じて stderr に `hint:` 行を出す。すべての hint は `hint:` で始まり、`--no-hint` / `-q` / `-qq` でまとめて消える。hint の一覧:
 
-| Hint | 発火条件 | 対象 / 抑制 |
+| Hint | 出る条件 | 出る場面 |
 |---|---|---|
-| `hint: <path> matched as *.<ext> fallback. Open issue if explicit support is needed.` | FILE 入力が confidence 1 fallback で解決された (`*.json` は DR-0010、`*.yaml` / `*.yml` / `*.toml` は DR-0011)。該当ファイルごとに 1 行 | FILE を resolve するすべての場面 (`get` / bump 系 / `compare`) |
-| `hint: Open issue at https://github.com/kawaz/bump-semver/issues if support is needed.` | FILE が `unsupported file:` でエラーになった時、その直後の hint 行 | 上に同じ |
-| `hint: <N> file(s) not modified; use --write to update or --no-hint to suppress` | bump 系 (`major` / `minor` / `patch` / `pre`) で FILE 入力があり `--write` 未指定 | bump 系のみ。VER のみの bump や `get` / `compare` では出ない |
+| `hint: <path> matched as <glob> fallback. Open issue if explicit support is needed.` | FILE 入力が確度 1 の fallback ルール (`*.json` / `*.yaml` / `*.toml` / `*.nimble` / `*.csproj` など) で解決された。該当ファイルごとに 1 行 | FILE を解決するすべての場面 (`get` / bump 系 / `compare`) |
+| `hint: <path> matched as <basename> rule (suffix <suffix> stripped); use --no-hint to suppress` | basename の末尾のバックアップ系の suffix を外して解決した (後述) | 上に同じ |
+| `hint: Open issue at https://github.com/kawaz/bump-semver/issues if support is needed.` | FILE が `unsupported file:` のエラーになった時、そのエラー行の直後 | 上に同じ |
+| `hint: for a Rust workspace, put [workspace.package] version in the root Cargo.toml and let members inherit via version.workspace = true, then bump only the root file` | `Cargo.toml` を含む入力で `name mismatch:` になった | `get` / bump 系 |
+| `hint: <N> file(s) not modified; use --write to update or --no-hint to suppress` | bump 系 (`major` / `minor` / `patch` / `pre`) で FILE 入力があり、`--write` が無い | bump 系のみ。VER だけの bump や `get` / `compare` では出ない |
 
 ### 入力 (INPUT)
 
 | 形式 | 解釈 |
 |---|---|
-| FILE | サポート形式のファイルパス (basename で自動判定) |
-| VER  | semver 文字列を直接 (`1.2.3` / `v1.2.3` / `1.2.3-rc.1+build.42` 等) |
-| `-`  | stdin から VER を 1 行読込 (1 回のみ使用可) |
-| `vcs:REV[:FILE]` | jj/git の `<REV>` 時点のファイル内容から取得 (自動判定、[vcs: 入力](#vcs-入力) 参照) |
-| `cmd:<shell-command>` | shell コマンドを `bash -c` で実行し、stdout の最初の非空行を VER として取得 (read-only、[cmd: 入力](#cmd-入力) 参照) |
-| `glob:<pattern>` | doublestar による glob 展開でマッチした path 群を展開 ([DR-0024](./docs/decisions/DR-0024-glob-prefix.md)、`vcs diff` / `vcs commit` / `vcs outdated` で利用可) |
-| `file:<path>` | `<path>` の改行区切り path list を読み込み、`#` コメント / 空行スキップ、各行は literal or `glob:` shape ([DR-0033](./docs/decisions/DR-0033-vcs-excludes-and-file-prefix.md)、`vcs diff` で利用可) |
+| FILE | 対応形式のファイルの path (basename で自動判定) |
+| VER  | semver 文字列をそのまま (`1.2.3` / `v1.2.3` / `1.2.3-rc.1+build.42` など) |
+| `-`  | stdin から VER を 1 行読む (1 回だけ使える) |
+| `vcs:REV[:FILE]` | jj / git の `<REV>` 時点のファイルの内容から読む (backend は自動判定、[vcs: 入力](#vcs-入力) 参照) |
+| `cmd:<shell-command>` | shell コマンドを `bash -c` で実行し、stdout の最初の空でない行を VER として読む (読み取り専用、[cmd: 入力](#cmd-入力) 参照) |
+| `glob:<pattern>` | doublestar の glob でマッチした path の群に展開する ([DR-0024](./docs/decisions/DR-0024-glob-prefix.md))。`get` / bump 系 / `compare` / `vcs diff` / `vcs commit` / `vcs outdated` の path と、`--define-rule` の `PATTERN` で使える |
+| `file:<path>` | `<path>` から改行区切りの path の一覧を読む。`#` のコメントと空行は飛ばし、各行はリテラルの path か `glob:` の形 ([DR-0033](./docs/decisions/DR-0033-vcs-excludes-and-file-prefix.md))。`vcs diff` (`PATH` と `--excludes`) と `vcs commit` で使える |
 
-> **最新 tag / 最新 release の取得** ([DR-0032](./docs/decisions/DR-0032-vcs-get-latest-by-source-verb.md)): 入力 record と subcommand の両経路を提供。入力 record `vcs:latest-tag([REPO])` / `vcs:latest-release([REPO])` は 1-liner ergonomic 向け (`compare gt VERSION 'vcs:latest-tag()'`、stable only)。subcommand [`vcs get latest-tag`](#vcs-サブコマンド) / [`vcs get latest-release`](#vcs-サブコマンド) は richer option (`--include-prerelease`、`--json` で 12 field version schema、`--repository REPO`) を備える。
+> **最新の tag / Release の取得**: 入力とサブコマンドの両方で取れる。入力の `vcs:latest-tag([REPO])` / `vcs:latest-release([REPO])` は 1 行で書ける簡易形で、stable なものだけを対象にする (`compare gt VERSION 'vcs:latest-tag()'`)。サブコマンドの [`vcs get latest-tag`](#vcs-サブコマンド) / [`vcs get latest-release`](#vcs-サブコマンド) は `--include-prerelease`、`--json` (12 フィールドの JSON)、`--repository REPO` を持つ。
 
-`1.2.3` という名前のローカルファイルを明示したいときは `./1.2.3` で曖昧さを回避 (Unix 慣習)。
+`1.2.3` という名前のローカルファイルを指定したい時は、`./1.2.3` と書けば VER と区別できる (Unix の慣習)。
 
 ### サポートする version 形式
 
 ```
-本体: (v|ver|version)?[._]?\d+[._]\d+[._]\d+      (sep1 == sep2 を強制)
-pre:  -<id>(.<id>)*                                (SemVer 2.0.0 仕様準拠)
-meta: +<id>(.<id>)*                                (SemVer 2.0.0 仕様準拠)
+本体: ((v|ver|version)[._-]?)?\d+[._]\d+[._]\d+   (本体の 2 つの区切りは同じ文字)
+pre:  -<id>(.<id>)*                               (SemVer 2.0.0 に準拠)
+meta: +<id>(.<id>)*                               (SemVer 2.0.0 に準拠)
 ```
 
-- prefix `v` / `ver` / `version` は省略可 (例 `v1.2.3`, `version_1_2_3`)
-- 本体セパレータは `.` または `_` のいずれか、両側で一致が必要 (DR-0003 + DR-0006)
-- 本体に `-` セパレータは **不可** (pre-release の `-` と衝突するため)
-- pre-release: `rc.0`, `alpha`, `beta.1` 等。数値のみ識別子は leading zero 禁止
-- build metadata: `build.42`, `sha.5114f85` 等。leading zero 許容 (SemVer 仕様)
+- prefix の `v` / `ver` / `version` は省略できる。prefix の直後に区切り `.` / `_` / `-` を 1 つ置ける (例 `v1.2.3`、`v-1.2.3`、`version_1_2_3`)。prefix が無い時は先頭に区切りを置けない (`.1.2.3` はエラー)
+- 本体の区切りは `.` または `_` のいずれかで、2 か所で同じ文字にする (`1.2_3` はエラー)
+- 本体の区切りに `-` は **使えない** (pre-release の `-` と衝突するため)
+- pre-release: `rc.0`、`alpha`、`beta.1` など。数字だけの識別子は先頭の 0 を禁止
+- build metadata: `build.42`、`sha.5114f85` など。先頭の 0 を許す (SemVer の仕様)
 
-入力にあった prefix と sep は出力で**保持される**。
+入力にあった prefix と区切り文字は出力でも**保たれる**。
 
-### bump 挙動 (drop デフォルト)
+### bump の挙動 (既定で落とす)
 
-bump 時、`--pre` / `--build-metadata` を明示しない限り、既存の pre-release / build metadata は **drop** する (DR-0006)。
+bump する時、`--pre` / `--build-metadata` を明示しない限り、既存の pre-release / build metadata は**落とす**。
 
 | 入力 | `patch` | `pre` | `pre --pre alpha` | `pre --no-pre` |
 |---|---|---|---|---|
-| `1.2.3`            | `1.2.4` | error: pre-release 不在 | `1.2.3-alpha` | `1.2.3` (nop) |
-| `1.2.3-rc.0`       | `1.2.4` (drop) | `1.2.3-rc.1` | `1.2.3-alpha` | `1.2.3` |
+| `1.2.3`            | `1.2.4` | error: pre-release が無い | `1.2.3-alpha` | `1.2.3` (no-op) |
+| `1.2.3-rc.0`       | `1.2.4` (落とす) | `1.2.3-rc.1` | `1.2.3-alpha` | `1.2.3` |
 | `1.2.3-rc1`        | `1.2.4` | error: not incremental | `1.2.3-alpha` | `1.2.3` |
-| `1.2.3+build`      | `1.2.4` (drop) | error: pre-release 不在 | `1.2.3-alpha` | `1.2.3` (nop) |
-| `1.2.3-rc.0+build` | `1.2.4` (両 drop) | `1.2.3-rc.1` | `1.2.3-alpha` | `1.2.3` |
+| `1.2.3+build`      | `1.2.4` (落とす) | error: pre-release が無い | `1.2.3-alpha` | `1.2.3` (no-op) |
+| `1.2.3-rc.0+build` | `1.2.4` (両方落とす) | `1.2.3-rc.1` | `1.2.3-alpha` | `1.2.3` |
 
-これは **npm 流の strip-don't-bump (`patch 1.2.3-rc.0 → 1.2.3`) とは異なる**。`patch` は常に patch を上げる、`--pre` / `--build-metadata` を明示しなければ drop、という単一規則を採用 (内部一貫性優先)。
+これは **npm の挙動 (`patch 1.2.3-rc.0` → `1.2.3`、pre-release を外すだけで patch を上げない) とは異なる**。「`patch` は常に patch を上げ、`--pre` / `--build-metadata` を明示しなければ落とす」という 1 つの規則で、挙動の一貫性を優先している。
 
 ### `pre` アクションの 3 モード
 
-- **引数なし (`pre INPUT`)**: 既存 pre が `rc.N` のように末尾識別子が pure numeric のときのみ counter advance。それ以外 (`rc1` 等の英数字混在) はエラー
-- **`--pre PRE`**: PRE 値で完全上書き (元 pre 有無問わず、巻き戻りも許容)
-- **`--no-pre`**: pre 削除 (元 pre 不在でも nop)
+- **フラグなし (`pre INPUT`)**: 既存の pre-release の末尾の識別子が数字だけ (`rc.N` など) の時だけ counter を進める。それ以外 (`rc1` のように英数字が混ざる、`alpha` など) はエラー
+- **`--pre PRE`**: pre-release を PRE で丸ごと上書きする (元の pre-release の有無を問わず、巻き戻りも許す)
+- **`--no-pre`**: pre-release を削除する (元から無ければ no-op)
 
 ### サポートするファイル形式
 
-判定は **path-aware confidence ranked** (DR-0005)。各 FILE に対して確度順にルールを試行し、高確度ルールの path-pattern にマッチしても抽出失敗 (例: `.metadata.version` を持たない `marketplace.json`) なら次ルールへ降りる。最低確度の fallback ルールが top-level `.version` を持つ任意 `*.json` を網羅する。
+判定は path と確度に基づく。各 FILE について確度の高い順にルールを試し、確度の高いルールの path パターンにマッチしても version を取り出せなければ (例: `.metadata.version` を持たない `marketplace.json`) 次のルールへ進む。確度 1 の fallback ルールは `*.json` / `*.yaml` / `*.toml` などの汎用の拡張子を受ける。
 
-| 確度 | パターン | 形式 | version パス | name パス |
+| 確度 | パターン | 形式 | version の位置 | name の位置 |
 |---|---|---|---|---|
-| **3** (path-pinned) | `.claude-plugin/marketplace.json` | JSON | `$.metadata.version` | `$.name` |
+| **3** (path を固定) | `.claude-plugin/marketplace.json` | JSON | `$.metadata.version` | `$.name` |
 | **3** | `.claude-plugin/plugin.json` | JSON | `$.version` | `$.name` |
 | **3** | `package.json` | JSON | `$.version` | `$.name` |
-| **3** | `package-lock.json` | JSON | `$.version`, `$.packages[""].version` | `$.name`, `$.packages[""].name` |
-| **3** | `Cargo.toml` | TOML | `[package].version` (try) → `[workspace.package].version` | `[package].name` (try) → `[workspace.package].name` |
-| **3** | `pyproject.toml` | TOML | `[project].version` (try) → `[tool.poetry].version` | `[project].name` (try) → `[tool.poetry].name` |
+| **3** | `package-lock.json` (npm 7 以降) | JSON | `$.version`, `$.packages[""].version` | `$.name`, `$.packages[""].name` |
+| **3** | `Cargo.toml` | TOML | `[package].version` (試行) → `[workspace.package].version` | `[package].name` (試行) → `[workspace.package].name` |
+| **3** | `pyproject.toml` | TOML | `[project].version` (試行) → `[tool.poetry].version` | `[project].name` (試行) → `[tool.poetry].name` |
 | **3** | `mojoproject.toml` | TOML | `[workspace].version` | `[workspace].name` |
-| **3** | `project.pbxproj` (Xcode) | pbxproj | 全 `MARKETING_VERSION = ...;` (同期更新) | — |
+| **3** | `project.pbxproj` (Xcode) | pbxproj | すべての `MARKETING_VERSION = ...;` (揃えて更新) | — |
 | **3** | `Info.plist` (Apple plist) | xml | `<key>CFBundleShortVersionString</key>` | — |
-| **3** | `pom.xml` (Maven) [DR-0018] | xml-element | `/project/version` | `/project/artifactId` |
-| **3** | `VERSION` | text (regex なし) | (ファイル内容) | — |
-| **2** (basename) | 任意 dir の `marketplace.json` | JSON | `$.metadata.version` (try) | `$.name` |
-| **2** | 任意 dir の `plugin.json` | JSON | `$.version` (try) | `$.name` |
+| **3** | `pom.xml` (Maven) | xml-element | `/project/version` | `/project/artifactId` |
+| **3** | `moon.mod` (MoonBit) | text + regex | `version = "..."` | `name = "..."` |
+| **3** | `moon.mod.json` (MoonBit) | JSON | `$.version` | `$.name` |
+| **3** | `VERSION` | text (regex なし) | (ファイルの内容) | — |
+| **2** (basename) | 任意のディレクトリの `marketplace.json` | JSON | `$.metadata.version` (試行) | `$.name` |
+| **2** | 任意のディレクトリの `plugin.json` | JSON | `$.version` (試行) | `$.name` |
 | **2** | `v.mod` (V) | text + regex | `version: '...'` | `name: '...'` |
 | **2** | `build.zig.zon` (Zig) | text + regex | `.version = "..."` | — |
 | **2** | `mix.exs` (Elixir) | text + regex | `version: "..."` | — |
 | **2** | `build.sbt` (Scala) | text + regex | `version := "..."` | — |
-| **2** | `build.gradle` (Gradle Groovy) [DR-0018] | text + regex | `version = '...'` / `version "..."` | — |
-| **2** | `build.gradle.kts` (Gradle Kotlin DSL) [DR-0018] | text + regex | `version = "..."` | — |
+| **2** | `build.gradle` (Gradle Groovy) | text + regex | `version = '...'` / `version "..."` | — |
+| **2** | `build.gradle.kts` (Gradle Kotlin DSL) | text + regex | `version = "..."` | — |
 | **1** (fallback) | `*.json` | JSON | `$.version` | `$.name` |
-| **1** (fallback) | `*.yaml` | YAML | `.version` (top-level) | `.name` |
-| **1** (fallback) | `*.yml` | YAML | `.version` (top-level) | `.name` |
-| **1** (fallback) | `*.toml` | TOML | `version` (top-level) | `name` |
+| **1** (fallback) | `*.yaml` | YAML | `.version` (トップレベル) | `.name` |
+| **1** (fallback) | `*.yml` | YAML | `.version` (トップレベル) | `.name` |
+| **1** (fallback) | `*.toml` | TOML | `version` (トップレベル) | `name` |
 | **1** (fallback) | `*.xcconfig` (Xcode) | text + regex | `MARKETING_VERSION = ...` | — |
 | **1** (fallback) | `*.podspec` (CocoaPods) | text + regex | `s.version = '...'` / `spec.version = "..."` | `s.name` / `spec.name` |
 | **1** (fallback) | `*.nimble` (Nim) | text + regex | `version = "..."` | — |
 | **1** (fallback) | `*.gemspec` (Ruby) | text + regex | `s.version = '...'` / `spec.version = "..."` | `s.name` / `spec.name` |
-| **1** (fallback) | `*.cabal` (Haskell) [DR-0018] | text + regex | `version: ...` (line-anchored) | `name: ...` |
-| **1** (fallback) | `*.spec` (RPM) [DR-0018] | text + regex | `Version: ...` (capital V) | `Name: ...` |
-| **1** (fallback) | `*.csproj` / `*.fsproj` / `*.vbproj` (.NET MSBuild) [DR-0018] | xml-element | `/Project/PropertyGroup/Version` | — |
+| **1** (fallback) | `*.cabal` (Haskell) | text + regex | `version: ...` (行頭) | `name: ...` |
+| **1** (fallback) | `*.spec` (RPM) | text + regex | `Version: ...` (大文字の V) | `Name: ...` |
+| **1** (fallback) | `*.csproj` / `*.fsproj` / `*.vbproj` (.NET MSBuild) | xml-element | `/Project/PropertyGroup/Version` | — |
 
-未対応ファイル (例: `README.md`, `Cargo.lock`) は `unsupported file: <path>` で明示エラー。新フォーマット追加 = テーブル 1 行追加 (+ 必要なら新 format-specific 関数 1 つ) で済む構造 (`--pattern` regex フラグは設計上持たない)。
+対応していないファイル (例: `README.md`、`Cargo.lock`) は `unsupported file: <path>` のエラーになる。形式の追加はルール表に 1 行足す (必要なら形式ごとの関数を 1 つ足す) だけで済む構造で、`--pattern` のような regex フラグは持たない。
 
-YAML / TOML fallback (DR-0011) は **top-level キーだけ**を見る。section 配下 / nested mapping 配下の `version` は意図的に対象外。`Cargo.toml` / `pyproject.toml` / `mojoproject.toml` は引き続き confidence-3 ルールが優先されるので、それぞれの section-scoped 挙動は不変。multi-document YAML (`---` 区切り) は最初の document のみ。これらの新ルールでも DR-0010 の fallback hint が出る (`--no-hint` で抑制可能)。
+YAML / TOML の fallback は**トップレベルのキーだけ**を見る。section や入れ子の mapping の中の `version` は意図して対象にしない。`Cargo.toml` / `pyproject.toml` / `mojoproject.toml` には確度 3 のルールが優先して使われ、それぞれの section を見る。複数 document の YAML (`---` 区切り) は最初の document だけを読む。これらの fallback でも fallback の hint が出る (`--no-hint` で消せる)。
 
-`pyproject.toml` ルール (DR-0014) は PEP 621 の `[project].version` を優先し、無ければ Poetry 旧形式の `[tool.poetry].version` を試行する (TOML format の OR semantics)。両方を持つ pyproject.toml (PEP 621 移行中の理論的中間状態) では最初の hit (PEP 621) のみ書き換えられる。`mojoproject.toml` ルール (DR-0014) は `[workspace].version` を直接読み書きする。両ルールとも共通の TOML section-scoped Replace を経由するので quote style と前後セクション・コメントは保持される。
+`pyproject.toml` のルールは PEP 621 の `[project].version` を先に試し、無ければ Poetry の `[tool.poetry].version` を試す。両方を持つファイルでは、最初にマッチした `[project].version` だけを書き換える。`mojoproject.toml` のルールは `[workspace].version` を直接読み書きする。どちらも TOML の section の中だけを書き換えるので、引用符の種類、前後の section、コメントは保たれる。
 
-`Cargo.toml` ルール (DR-0021) も同じ try-fallback 形を使う。シングルクレートの `[package].version` を先に試し、`[package]` を持たない workspace-root では `[workspace.package].version` (メンバー crate が `version.workspace = true` で継承する正本) にフォールバックする。両方を宣言するメンバー crate では crate 自身の `[package].version` が優先。マッチした path (`[package].version` か `[workspace.package].version`) は `get` / `--json` 出力に出るので、何の version を bump しているか常に確認できる。
+`Cargo.toml` のルールも同じく順に試す。単一 crate の `[package].version` を先に試し、`[package]` を持たない workspace のルートでは `[workspace.package].version` (メンバーの crate が `version.workspace = true` で継承する値) を使う。両方を持つメンバー crate では、その crate 自身の `[package].version` が優先される。どちらにマッチしたか (`[package].version` か `[workspace.package].version`) は、不一致やパースエラーの時の診断のラベル (`<file>:<path>`) に表示される。
 
-`text + VersionRegex` ルール ([DR-0030](./docs/decisions/DR-0030-format-regex-to-text-unification.md)) は「version が 1 行のソースコード式で書かれる」8+ 言語マニフェスト (xcconfig / podspec / nimble / v.mod / build.zig.zon / gemspec / mix.exs / build.sbt / build.gradle / build.gradle.kts / cabal / spec) をカバーする。**最初のマッチ 1 個** だけが読み書きされ、quote style と version 行末尾のコメントは保持される。
+`text + VersionRegex` のルール ([DR-0030](./docs/decisions/DR-0030-format-regex-to-text-unification.md)) は、version がソースコードの 1 行で書かれる各種のマニフェスト (moon.mod / v.mod / build.zig.zon / mix.exs / build.sbt / build.gradle / build.gradle.kts / xcconfig / podspec / nimble / gemspec / cabal / spec) を扱う。**最初のマッチ 1 つ**だけを読み書きし、引用符の種類と version の行の末尾のコメントは保たれる。
 
-DR-0015 で追加された 2 ルールは、Xcode iOS / macOS プロジェクト固有の「同一ファイル内で複数 version を同期更新する」ケースを扱う。`project.pbxproj` (Xcode の OpenStep plist 形式) は **全 `MARKETING_VERSION = ...;` 行** を一括で読み書きし、不一致があれば `<file>:line:N` 形式のラベル付き column-aligned `version mismatch:` 出力で報告する。`Info.plist` (XML plist) は `<key>CFBundleShortVersionString</key><string>...</string>` ペアを読み書きし、DOCTYPE / インデント / 属性順序 / 兄弟 key を byte 単位で保持する (encoding/xml の Marshal は経由しない)。Xcode 11+ default の `<string>$(MARKETING_VERSION)</string>` placeholder は SemVer としてパース不能なので `unsupported file:` で落ちる — これは利用者に「`project.pbxproj` を追加で渡せ」というシグナルとして機能する。`CFBundleVersion` (build number) は SemVer ではないのでスコープ外 (CI で別途埋めるのが慣例)。
+Xcode 用の 2 つのルールは、1 つのファイルの中にある複数の version を揃えて扱う。`project.pbxproj` (Xcode の OpenStep plist 形式) は**すべての `MARKETING_VERSION = ...;` 行**をまとめて読み書きし、値が揃っていなければ `<file>:line:N` のラベル付きで、列を揃えた `version mismatch:` として報告する。`Info.plist` (XML plist) は `<key>CFBundleShortVersionString</key><string>...</string>` の組を読み書きし、DOCTYPE、インデント、属性の順序、他のキーをバイト単位で保つ。Xcode 11 以降の既定の `<string>$(MARKETING_VERSION)</string>` は SemVer として読めないので `invalid version "$(MARKETING_VERSION)"` のエラー (exit 2) になる。実際の値は `project.pbxproj` にあるので、そちらも一緒に渡す。`CFBundleVersion` (build number) は SemVer ではないので扱わない (CI で埋めるのが一般的)。
 
-#### Suffix-stripped fallback (DR-0013)
+#### バックアップ系の suffix の fallback
 
-どのルールにも直接マッチしないパスは、basename 末尾の **backup 系 suffix を 1 段だけ剥がして** 既存ルール表で再試行される。採用されたルールの confidence は 1 段下げて報告 (3→2, 2→1, 1→1) され、`hint:` 行が stderr に出るので解決経路が透明に保たれる。多段 suffix (`Cargo.toml.bak.20260510`) は **末尾 1 段のみ** 剥がす (再帰しない)。
+どのルールにも直接マッチしない path は、basename の末尾の**バックアップ系の suffix を 1 段だけ外して**ルール表で再試行する。使ったルールの確度は 1 段下げて扱い (3→2、2→1、1→1)、stderr に `hint:` 行を出すので、どう解決したかが分かる。多段の suffix (`Cargo.toml.bak.20260510`) は**末尾の 1 段だけ**外す (繰り返さない)。
 
 | Suffix | 例 | 解決先 |
 |---|---|---|
-| `.bak` / `.backup` / `.orig` / `.tmp` / `.old` | `Cargo.toml.bak` | `Cargo.toml` ルール (confidence 2) |
-| `.YYYYMMDD` (8 桁数字) | `package.json.20260510` | `package.json` ルール (confidence 2) |
-| `.YYYYMMDD_HHMMSS` (8+`_`+6 桁数字) | `Chart.yaml.20260510_120000` | `*.yaml` fallback (confidence 1) |
-| 末尾 `~` (Emacs / vi 系) | `Cargo.toml~` | `Cargo.toml` ルール (confidence 2) |
+| `.bak` / `.backup` / `.orig` / `.tmp` / `.old` | `Cargo.toml.bak` | `Cargo.toml` のルール (確度 2) |
+| `.YYYYMMDD` (8 桁の数字) | `package.json.20260510` | `package.json` のルール (確度 2) |
+| `.YYYYMMDD_HHMMSS` (8 桁 + `_` + 6 桁の数字) | `Chart.yaml.20260510_120000` | `*.yaml` の fallback (確度 1) |
+| 末尾の `~` (Emacs / vi など) | `Cargo.toml~` | `Cargo.toml` のルール (確度 2) |
 
 ```bash
 $ bump-semver get Cargo.toml.bak
@@ -501,56 +592,61 @@ hint: Cargo.toml.bak matched as Cargo.toml rule (suffix .bak stripped); use --no
 1.2.3
 ```
 
-Template 系 suffix (`.template` / `.example` / `.sample` / `.dist`) は **意図的に剥がさない**。中身が placeholder のことが多く、本物の manifest として静かに扱うのは現状の `unsupported file:` エラーよりも危険なため。template から抽出したい場合は backup 系 suffix にコピーすればよい (`cp Cargo.toml.template Cargo.toml.tmp`)。
+テンプレート系の suffix (`.template` / `.example` / `.sample` / `.dist`) は**意図して外さない**。中身が placeholder であることが多く、本物のマニフェストとして黙って扱うと、`unsupported file:` のエラーより危険なため。テンプレートから読みたい場合は、バックアップ系の suffix を付けてコピーする (`cp Cargo.toml.template Cargo.toml.tmp`)。
 
-suffix hint は既存の `hint:` prefix を共有し、`--no-hint` / `-q` / `-qq` で DR-0010 fallback hint と同じように抑制できる。両方発火するケース (`unknown.json.bak` → `.bak` 剥がし → `*.json` glob) では suffix hint が先に出る。
+suffix の hint も `hint:` で始まり、fallback の hint と同じく `--no-hint` / `-q` / `-qq` で消える。両方が出る場合 (`unknown.json.bak` → `.bak` を外す → `*.json` の fallback) は suffix の hint が先に出る。
 
-npm `package-lock.json` のみ特別扱い: lockfile v1 (npm 5/6) は `unsupported lockfileVersion: 1, please regenerate with npm 7+` エラー。依存エントリ (`$.packages["node_modules/..."]`) は仮に値が同じでも書き換わらない。
+`package-lock.json` のルールは npm 7 以降の lockfile (v2 / v3) 用で、`$.version` と `$.packages[""].version` を揃えて読み書きする。依存のエントリ (`$.packages["node_modules/..."]`) は、値がたまたま同じでも書き換えない。`$.packages[""]` を持たない lockfile v1 (npm 5 / 6) はこのルールに合わず、`*.json` の fallback としてトップレベルの `$.version` だけを扱う (fallback の hint が出る)。
 
 ### カスタムルール (`--define-rule`)
 
-builtin の表に無い SOURCE は、コマンドラインで抽出ルールを定義できる ([DR-0029](./docs/decisions/DR-0029-cli-user-defined-rule-phase1.md))。`--define-rule <PATTERN>` で rule block を開き、続く rule body フラグが次の `--define-rule` までその block に属する:
+組み込みの表に無い入力ファイルは、コマンドラインで抽出ルールを定義できる ([DR-0029](./docs/decisions/DR-0029-cli-user-defined-rule-phase1.md))。`--define-rule <PATTERN>` でルールのブロックを始め、続くルール本体のフラグは次の `--define-rule` までそのブロックに属する:
 
 | フラグ | 意味 |
 |---|---|
-| `--format <FMT>` | `text` / `json` / `yaml` / `toml` / `xml`。`xml` は path 末尾セグメントを子要素と属性の両方に対して解決する (値一致 = ok、相違 = ambiguous) |
-| `--version-path <DOTPATH>` | `json` / `yaml` / `toml` / `xml` 用: version field の場所 (例 `$.version`、`plugin.version`、`deps[0].version`) |
-| `--version-regex <PATTERN>` | `text` 用: capture group ちょうど 1 個の regex (0 個 / 2 個以上はエラー) |
-| `--name-path` / `--name-regex` | optional なパッケージ名抽出 (version 系と対称) |
+| `--format <FMT>` | `text` / `json` / `yaml` / `toml` / `xml`。`xml` は path の最後の要素を子要素と属性の両方で探す (値が同じなら ok、違えば曖昧) |
+| `--version-path <DOTPATH>` | `json` / `yaml` / `toml` / `xml` で必須: version の位置 (例 `$.version`、`plugin.version`、`deps[0].version`) |
+| `--version-regex <PATTERN>` | `text` で必須: version を取り出す regex。第 1 capture group を version として使い (capture group が無いとエラー)、ファイル中でちょうど 1 回マッチする必要がある (0 回、2 回以上はエラー)。`json` / `yaml` / `toml` / `xml` では、`--version-path` で取った値からさらに切り出すために併用できる |
+| `--name-path` / `--name-regex` | パッケージ名の抽出 (任意。version 用と同じ形) |
 
-`PATTERN` は絶対 path / 相対 path / basename / `glob:<pattern>`。match strength がスコア化され (絶対 5 / 相対 3 / basename 2 / glob 1)、最も具体的なルールが勝つ。最初の `--define-rule` より**前**に置いた rule body フラグは、named block 非カバーの全 SOURCE への global default になる。CLI ルールは常に builtin を上書きし、CLI ルールの抽出失敗は hard error (builtin への silent fall-through なし)。`get` / `compare` / bump 系 (`--write` 含む) で利用可能。
+`PATTERN` は絶対 path / 相対 path / basename / `glob:<pattern>`。マッチの強さを点数にし (絶対 5 / 相対 3 / basename 2 / glob 1)、最も具体的なルールを使う。最初の `--define-rule` より**前**に置いたルール本体のフラグは、名前付きのブロックに当たらないすべての入力ファイルへの既定になる。CLI のルールは常に組み込みのルールより優先され、CLI のルールで取り出せなければエラーになる (組み込みのルールに黙って切り替えない)。`get` / `compare` / bump 系 (`--write` を含む) で使える。
 
 ```bash
-# tool 固有の JSON field から version を読む
+# ツール固有の JSON のフィールドから version を読む
 bump-semver get plugin.json --define-rule plugin.json --format json --version-path '$.meta.version'
 
-# 独自 prefix の後ろに version がある text file
+# 独自の prefix の後ろに version がある text ファイル
 bump-semver patch app.conf --write --define-rule app.conf --format text --version-regex 'VERSION=([0-9.]+)'
 ```
 
 ### 複数 INPUT: 整合性検証
 
-複数 INPUT を渡すと 1 つの単位として処理される。全 INPUT 間で version は事前に一致している必要がある。不一致時の挙動は verb で異なる ([DR-0023](./docs/decisions/DR-0023-n-arg-extension.md)): `get` は exit 1 + stderr に `version mismatch:` (package name が割れている場合は `name mismatch:`) カラム整列リスト (述語偽の意味付け、全 source 対等。version / name どちらの不一致でも `get` は同じ exit 1 規約); bump 系 (`major` / `minor` / `patch` / `pre`) は exit 2 + stderr の `bump-semver: version mismatch:` / `bump-semver: name mismatch:` (内部不整合で動作拒否)。検出された package name も version と同じく整合性検証され、別プロジェクトのファイルを誤って一括 bump する事故を構造的に防ぐ。name は書き戻し対象ではない。
+複数の INPUT を渡すと、1 つの単位として扱う。すべての INPUT の version は、あらかじめ一致している必要がある。不一致の時の挙動はアクションで異なる ([DR-0023](./docs/decisions/DR-0023-n-arg-extension.md)):
+
+- `get`: exit 1 で、stderr に列を揃えた `version mismatch:` (パッケージ名が違う場合は `name mismatch:`) の一覧を出す (述語が偽という扱いで、すべての入力を対等に扱う)。先頭に `bump-semver: ` は付かない
+- bump 系 (`major` / `minor` / `patch` / `pre`): exit 2 で、stderr に `bump-semver: version mismatch:` / `bump-semver: name mismatch:` の一覧を出す (入力が食い違っているので動作を拒否する)
+
+検出したパッケージ名も version と同じく一致を確かめるので、別のプロジェクトのファイルを誤ってまとめて bump する事故を防げる。名前は書き戻さない。
 
 ```bash
 bump-semver patch package.json package-lock.json --write
 bump-semver get   .claude-plugin/plugin.json .claude-plugin/marketplace.json package.json
-bump-semver patch 1.2.3 a.json b.json --write   # VER 引数で「期待値」を指定して整合性確認、結果は a/b に書き戻す
+bump-semver patch 1.2.3 a.json b.json --write   # VER で「今の値」を指定して一致を確かめ、結果を a と b に書き戻す
 ```
 
-複数 INPUT 指定時の `get` は CI 用の整合性チェックとして機能する (`--write` 不要、全 version が一致しているかだけ検証)。FILE を省略した `vcs:REV` は兄弟 FILE 全 path にピア展開されるので、`get a b vcs:main@origin` は (`a`, `b`, `vcs:main@origin:a`, `vcs:main@origin:b`) の 4-way チェックになる。
+複数 INPUT の `get` は、CI での整合性チェックとして使える (`--write` は要らず、すべての version が一致するかだけを確かめる)。FILE を省略した `vcs:REV` は、他のすべての FILE 引数それぞれについて展開されるので、`get a b vcs:main@origin` は (`a`、`b`、`vcs:main@origin:a`、`vcs:main@origin:b`) の 4 つを比べる。
 
-`--write` 時、書き戻し対象は **FILE 入力のみ**。VER / stdin 入力は参照値として整合性検証だけに使われる。`--write` 指定時に FILE 入力が 1 つもない場合はエラー (`--write requires at least one FILE`)。
+`--write` で書き戻すのは **FILE 入力だけ**。VER / stdin の入力は、一致の確認に使う参照値。`--write` を指定して FILE 入力が 1 つも無い場合はエラー (`--write requires at least one FILE`)。
 
 ### stdin パイプ
 
-stdin がパイプ **かつ INPUT が単一の FILE のとき**、その FILE は名前ヒントとして扱われ、内容は stdin から読み込まれる (legacy ショートカット、後方互換)。パイプが空 (例: CI ランナーが step の stdin に writer 不在の FIFO を配線するケース) ならディスク上の FILE が読まれ、`--write` も通常通り効く。複数 INPUT のときは stdin pipe は無視される。ファイルをチェックアウトせずにリビジョン間で比較したい時に有用:
+stdin がパイプで、**かつ INPUT が FILE 1 つだけの時**、その FILE は名前のヒントとして使い、内容は stdin から読む。パイプが空の場合 (例: CI のランナーが step の stdin に書き手のいない FIFO をつなぐ場合) はディスク上の FILE を読み、`--write` も通常どおり効く。INPUT が複数の時は stdin のパイプを無視する。ファイルを checkout せずに、別のリビジョンの version を読む時に使える:
 
 ```bash
-jj file show v0.1.0 Cargo.toml | bump-semver get Cargo.toml
+jj file show -r v0.1.0 Cargo.toml | bump-semver get Cargo.toml
 ```
 
-`-` を INPUT として明示すれば、stdin から VER 1 行を読み込む新方式 (FILE 入力と混在可能):
+`-` を INPUT に書くと、stdin から VER を 1 行読む (FILE 入力と混ぜられる):
 
 ```bash
 echo 1.2.3 | bump-semver compare eq Cargo.toml -
@@ -559,28 +655,28 @@ echo 1.2.3 | bump-semver compare eq Cargo.toml -
 ### 使用例
 
 ```bash
-bump-semver patch Cargo.toml --write              # bump + 書き戻し、新バージョンを出力
-bump-semver minor package.json                    # メモリ上で bump、新バージョン出力 (ファイル不変)
+bump-semver patch Cargo.toml --write              # bump して書き戻し、新しいバージョンを出力
+bump-semver minor package.json                    # メモリ上で bump し、新しいバージョンを出力 (ファイルは変えない)
 bump-semver get .claude-plugin/plugin.json        # 現在のバージョン
-bump-semver patch 1.2.3                           # 1.2.4 (VER 直接指定)
-bump-semver patch v1.2.3                          # v1.2.4 (prefix を保持)
-bump-semver minor version_1_2_3                   # version_1_3_0 (prefix + separator を保持)
-bump-semver pre 1.2.3-rc.0                        # 1.2.3-rc.1 (counter advance)
+bump-semver patch 1.2.3                           # 1.2.4 (VER を直接指定)
+bump-semver patch v1.2.3                          # v1.2.4 (prefix を保つ)
+bump-semver minor version_1_2_3                   # version_1_3_0 (prefix と区切り文字を保つ)
+bump-semver pre 1.2.3-rc.0                        # 1.2.3-rc.1 (counter を進める)
 bump-semver pre 1.2.3 --pre rc.0                  # 1.2.3-rc.0 (上書き)
-bump-semver patch 1.2.3-rc.0 --pre rc.0           # 1.2.4-rc.0 (bump + pre 再付与)
-bump-semver patch 1.2.3-rc.0 --no-pre             # 1.2.4 (drop して bump、確定昇格相当)
-bump-semver compare lt 1.2.3-rc.1 1.2.3           # exit 0 (rc < 確定)
-bump-semver compare eq .claude-plugin/plugin.json .claude-plugin/marketplace.json package.json   # 3 ファイル整合性チェック
-bump-semver get   Cargo.toml --json               # jq 連携向け構造化出力
-bump-semver patch Cargo.toml --json               # bump 後のバージョンを完全分解
-bump-semver compare gt Cargo.toml 'vcs:latest-tag()'  # release 準備済? (1-liner 入力 record)
-LATEST=$(bump-semver vcs get latest-tag); bump-semver compare gt Cargo.toml "$LATEST"  # 同じ、capture-then-compare (CI)
-bump-semver compare lt Cargo.toml vcs:origin/main      # stale vs remote main? (pull 必要か)
+bump-semver patch 1.2.3-rc.0 --pre rc.0           # 1.2.4-rc.0 (bump して pre-release を付け直す)
+bump-semver patch 1.2.3-rc.0 --no-pre             # 1.2.4 (pre-release を落として bump)
+bump-semver compare lt 1.2.3-rc.1 1.2.3           # exit 0 (rc < 確定版)
+bump-semver compare eq .claude-plugin/plugin.json .claude-plugin/marketplace.json package.json   # 3 ファイルの整合性チェック
+bump-semver get   Cargo.toml --json               # jq に渡す JSON
+bump-semver patch Cargo.toml --json               # bump 後のバージョンを要素に分解
+bump-semver compare gt Cargo.toml 'vcs:latest-tag()'  # 最新の tag より上がっているか (入力で 1 行)
+LATEST=$(bump-semver vcs get latest-tag); bump-semver compare gt Cargo.toml "$LATEST"  # 同じことを変数に取ってから比較
+bump-semver compare lt Cargo.toml vcs:origin/main      # remote の main より古いか (pull が必要か)
 ```
 
 ### JSON 出力 (`--json`)
 
-`get` と bump 系 (`major` / `minor` / `patch` / `pre`) は `--json` を受け付ける。出力は末尾改行付きの JSON 1 行 (DR-0007)、`jq` にそのまま渡せる。`compare` は exit code が答えなので `--json` 非対応。
+`get` と bump 系 (`major` / `minor` / `patch` / `pre`) は `--json` を受け付ける。`bump-semver --version --json` と `vcs get latest-tag` / `vcs get latest-release` の `--json` も同じ形式。出力は末尾に改行の付いた 1 行の JSON で、そのまま `jq` に渡せる。`compare` は終了コードが答えなので `--json` を受け付けない。
 
 ```bash
 bump-semver get Cargo.toml --json
@@ -592,107 +688,103 @@ bump-semver patch v_1.2.3-rc.1+build.42 --json
 
 | フィールド | 型 | 内容 |
 |---|---|---|
-| `name` | string \| null | FILE 起源の name (例 `package.json $.name`) を集約。VER / stdin 起源では null |
-| `version` | string | 入力フォーマット保持 (prefix + 本体 sep を維持) |
-| `semver` | string | strict SemVer 2.0.0 形式 (prefix 除去 + 本体 sep を `.` に正規化) |
-| `major` / `minor` / `patch` | int | 数値要素 |
-| `pre` | string \| null | pre-release 識別子を `.` で結合した文字列 (例 `"rc.1"`)、不在なら null |
-| `pre_id` / `pre_rest` | string \| null | `pre` を最初の `.` で分割。 `.` がなければ `pre_rest` は null |
-| `build_metadata` | string \| null | build metadata 識別子の結合文字列 (例 `"build.42"`)、不在なら null |
-| `build_id` / `build_rest` | string \| null | `pre` と同じ「最初の `.` で分割」ルール |
+| `name` | string \| null | FILE から取り出したパッケージ名 (例 `package.json` の `$.name`)。VER / stdin の入力では null |
+| `version` | string | 入力の形式のまま (prefix と本体の区切り文字を保つ) |
+| `semver` | string | 厳密な SemVer 2.0.0 の形式 (prefix を除き、本体の区切り文字を `.` に揃える) |
+| `major` / `minor` / `patch` | int | 数値の要素 |
+| `pre` | string \| null | pre-release の識別子を `.` で連結した文字列 (例 `"rc.1"`)。無ければ null |
+| `pre_id` / `pre_rest` | string \| null | `pre` を最初の `.` で分けたもの。`.` が無ければ `pre_rest` は null |
+| `build_metadata` | string \| null | build metadata の識別子を連結した文字列 (例 `"build.42"`)。無ければ null |
+| `build_id` / `build_rest` | string \| null | `pre` と同じく最初の `.` で分けたもの |
 
-CLI が提供するのは **構造分解のみ**。「counter advance 可能か」のような意味判定はしない (必要なら `bump-semver pre VER` を実行して exit code を見る運用)。
+CLI が出すのは**構造の分解だけ**。「counter を進められるか」のような意味の判定はしない (必要なら `bump-semver pre VER` を実行して終了コードを見る)。
 
 ### vcs: 入力
 
-`vcs:` で始まる位置引数は VCS (jj または git) 経由で解決される。リリース前のドリフトチェックや「最新 tag より上げているか」の比較を、`jj file show | bump-semver compare lt - ...` のような shell パイプを書かずに 1 行で実現できる (DR-0008)。
+`vcs:` で始まる位置引数は VCS (jj または git) から読む。リリース前のずれのチェックや「最新の tag より上げたか」の比較を、`jj file show | bump-semver compare lt - ...` のようなパイプを書かずに 1 行で書ける。
 
 ```bash
-# 直近のリリースタグより上げてるか (1-liner、入力 record 経路)
+# 直近のリリースタグより上げたか (入力で 1 行)
 bump-semver compare gt Cargo.toml 'vcs:latest-tag()'
 
-# 自分が main から遅れてないか (stale チェック)
+# remote の main より遅れていないか
 bump-semver compare lt Cargo.toml vcs:origin/main
 
-# 前コミットからバージョン変わってる?
-bump-semver compare eq Cargo.toml vcs:HEAD~1            # FILE は相手から借用
-bump-semver compare eq Cargo.toml vcs:HEAD~1:Cargo.toml # 明示形式
+# 前の commit からバージョンが変わったか
+bump-semver compare eq Cargo.toml vcs:HEAD~1            # FILE は相手から借りる
+bump-semver compare eq Cargo.toml vcs:HEAD~1:Cargo.toml # 明示した形
 
-# 他リポの最新 release tag を取得
-bump-semver compare ge 0.0.13 'vcs:latest-tag(kawaz/pkf-tasks)'  # 現 pin は最新追従済?
-# または: bump-semver get 'vcs:latest-release(kawaz/pkf-tasks)' (GitHub Releases、gh 必須)
+# 他のリポの最新リリースタグを取得
+bump-semver compare ge 0.0.13 'vcs:latest-tag(kawaz/pkf-tasks)'  # 今の固定バージョンは最新に追いついているか
+# または: bump-semver get 'vcs:latest-release(kawaz/pkf-tasks)' (GitHub Releases、gh が必要)
 ```
 
 | 形式 | 解釈 |
 |---|---|
-| `vcs:REV[:FILE]` | `<REV>` 時点の `<FILE>` を VCS から読み出す。最初の `:` は `vcs:` プレフィックス、2 つ目の `:` で REV と FILE を分割。FILE 省略時は位置順で最初の sibling (FILE 起源 or `vcs:REV:FILE` 形式) から借用 |
-| `vcs:latest-tag([REPO])` | cwd VCS (`REPO` 省略) または外部リポ (`owner/repo` 短縮 / フル URL) の最大 stable SemVer tag。prerelease は除外固定 (入力 record subset)。prerelease 含めたい / JSON 欲しい場合は [`vcs get latest-tag`](#vcs-サブコマンド) subcommand を使う |
-| `vcs:latest-release([REPO])` | 最大 stable GitHub Release (draft は除外)。gh CLI 必須。`vcs:latest-tag()` と同じ subset 制約 |
+| `vcs:REV[:FILE]` | `<REV>` 時点の `<FILE>` を VCS から読む。最初の `:` は `vcs:` の prefix、2 つ目の `:` で REV と FILE を分ける。FILE を省略すると、argv の順で最初の兄弟の入力 (FILE、または `vcs:REV:FILE` の形) から借りる |
+| `vcs:latest-tag([REPO])` | cwd のリポ (`REPO` を省略) または外部のリポ (`owner/repo` の短縮形 / URL) の、SemVer として最大の stable な tag。pre-release は常に除く。pre-release を含めたい場合や JSON が欲しい場合は [`vcs get latest-tag`](#vcs-サブコマンド) を使う |
+| `vcs:latest-release([REPO])` | 最大の stable な GitHub Release (draft は除く)。gh CLI が必要。制約は `vcs:latest-tag()` と同じ |
 
-> latest-tag / latest-release は上記の symmetric な 2 経路で提供される ([DR-0032](./docs/decisions/DR-0032-vcs-get-latest-by-source-verb.md)): 1-liner ergonomic 向けの scalar-returning 入力 record + 詳細 option 向けの [`vcs get latest-{tag,release}`](#vcs-サブコマンド) subcommand (source 軸を verb 名に畳む)。
+> 最新の tag / Release は、1 行で書ける上の入力 (値を 1 つ返す) と、オプションを持つ [`vcs get latest-{tag,release}`](#vcs-サブコマンド) サブコマンドの 2 通りで取れる。
 
-**VCS 自動判定** (優先順):
+**VCS の自動判定** (優先順):
 
-1. `--vcs jj|git` フラグ (`auto` / 未指定は次へ)
-2. cwd または親に `.jj` ディレクトリ → jj
-3. `.git` ディレクトリ → git
+1. `--vcs jj|git` フラグ (`auto` / 未指定なら次へ)
+2. cwd またはその親に `.jj` ディレクトリがある → jj
+3. `.git` ディレクトリがある → git
 4. それ以外 → エラー (`not a git or jj repository`)
 
-`.jj` と `.git` が並存している場合 (jj colocate モード、kawaz の git-bare + jj-workspace 構成) は **jj が優先**。jj の revset 言語は git ref のスーパーセットなので。
+`.jj` と `.git` が両方ある場合 (jj の colocate 構成など) は **jj を優先する**。jj の revset 言語が git の ref の指定より広い範囲を表せるため。
 
-> 旧バージョン (v0.12 以前) では `BUMP_SEMVER_VCS=jj|git` 環境変数がフラグの次の優先位にあったが、v0.13 で廃止された ([DR-0016](./docs/decisions/DR-0016-remove-bump-semver-vcs-env.md))。CI / 開発環境で env を設定していた場合は `--vcs jj|git` フラグへ置き換える。
+**`--write` と `vcs:` は同時に使えない**。VCS の中身に書き戻す機能は持たない (commit / amend が必要になり、扱う範囲の外)。同時に指定すると `--write cannot be used with vcs: inputs (vcs: is read-only)` のエラー。
 
-**`--write` と `vcs:` は排他**。VCS の中身に書き戻す機能は持たない (commit/amend が必要になりスコープ外)。混在させると `--write cannot be used with vcs: inputs (vcs: is read-only)` エラー。
+**`bump-semver` は `git fetch` / `jj git fetch` を自動では実行しない**。`vcs:origin/main` が古い場合も、VCS からのエラーや古い値がそのまま返る。CI では先に fetch してから bump-semver を呼ぶ。
 
-**`bump-semver` は `git fetch` / `jj git fetch` を自動実行しない**。`vcs:origin/main` が古い場合は VCS 側のエラーがそのまま伝わる。CI では明示的に fetch してから bump-semver を呼ぶ運用にする。
-
-CI スクリプトを VCS 中立にしたい場合は jj/git どちらでも通る形式 (`origin/main` (jj 側で `main@origin` に自動フォールバック) / commit hash) を推奨。「最新リリースタグ」は [`vcs:latest-tag()`](#vcs-入力) (入力 record、1-liner) または [`vcs get latest-tag`](#vcs-サブコマンド) (subcommand、詳細 option) を使う — jj/git 自動判定は `vcs:` 入力と同じ。
+CI のスクリプトを VCS に依存させたくない場合は、jj と git のどちらでも通る形 (`origin/main` (jj では `main@origin` に自動で読み替える) / commit hash) を使う。「最新のリリースタグ」は [`vcs:latest-tag()`](#vcs-入力) (入力、1 行) または [`vcs get latest-tag`](#vcs-サブコマンド) (サブコマンド、オプションあり) を使う。jj / git の判定は `vcs:` 入力と同じ。
 
 ### cmd: 入力
 
-`cmd:<shell-command>` は `<shell-command>` を `bash -c` で実行し、stdout の最初の非空行を VER として取得する read-only 入力。leading `v` は strip され、SemVer 2.0.0 として parse される。
+`cmd:<shell-command>` は `<shell-command>` を `bash -c` で実行し、stdout の最初の空でない行を VER として読む、読み取り専用の入力。先頭の `v` は取り除き、SemVer 2.0.0 としてパースする。
 
 ```bash
-# ビルド済みバイナリの --version 出力と VERSION ファイルが一致してるか?
+# ビルドしたバイナリの --version の出力と VERSION ファイルが一致しているか
 bump-semver compare eq VERSION 'cmd:./bin/mytool --version'
 
-# 外部ツールの version を取得 (VCS tag list の届かない場所)
+# 外部ツールの version を取得 (VCS の tag 一覧では取れない場所)
 bump-semver get 'cmd:brew info --json mytool | jq -r .[0].installed[0].version'
 
-# 別の bump-semver 呼び出し結果との比較も可
+# 別の bump-semver の呼び出し結果とも比べられる
 LATEST=$(bump-semver vcs get latest-tag)
 bump-semver compare gt 'cmd:bump-semver get Cargo.toml' "$LATEST"
 ```
 
 | 形式 | 解釈 |
 |---|---|
-| `cmd:<shell-command>` | `bash -c <shell-command>` で実行し、stdout の最初の非空行を取得。leading `v` を strip し SemVer parse。exit code 非 0 / stdout 空 / parse 失敗はエラー伝播 (child の stderr を含む)。**read-only** (`--write` と排他、`vcs:` と同様) |
+| `cmd:<shell-command>` | `bash -c <shell-command>` で実行し、stdout の最初の空でない行を取る。先頭の `v` を取り除いて SemVer としてパースする。終了コードが 0 以外、stdout が空、パースの失敗はエラーになる (子プロセスの stderr を含む)。**読み取り専用** (`vcs:` と同じく `--write` と同時に使えない) |
 
-**`--write` と `cmd:` は排他** (`vcs:` と同じ)。`cmd:` の出力先に書き戻す概念がないため。
+**`--write` と `cmd:` は同時に使えない** (`vcs:` と同じ)。コマンドの出力に書き戻すという考え方が無いため。
 
-**信頼境界**: 任意 shell コマンドが実行されるため、CI / 自動化スクリプトで使う場合は呼び出し側の責任で安全な command 文字列を組み立てること。外部入力 (環境変数 / argv 等) を `cmd:` の文字列に concat しない。
-
-主な動線は kawaz/pkf-tasks v3.0 の `semver/versions.pkl` (リリース前 gate) で「version files + bin --version 出力」を 1 つの `bump-semver get` 呼び出しで横断比較するための基礎機能として導入された。
+**信頼の境界**: 任意の shell コマンドを実行するので、CI や自動化のスクリプトで使う場合は、呼び出し側の責任で安全なコマンド文字列を組み立てる。外部からの入力 (環境変数、argv など) を `cmd:` の文字列に連結しない。
 
 ### エラーメッセージの形式
 
-エラーは stderr に `bump-semver: <reason>` として 1 行出力される。grep でフィルタする運用も想定し、起源 (VER / FILE) によってフォーマットを使い分けている。
+エラーは stderr に `bump-semver: <reason>` の 1 行で出る。grep で絞り込む使い方も想定し、入力の起源 (VER / FILE) で形式を分けている。
 
-**VER 起源** (位置引数または stdin 経由の生 semver 文字列):
+**VER 起源** (位置引数または stdin から渡した semver 文字列):
 
 ```
 bump-semver: rc1 is not incremental, use --pre PRE
 bump-semver: 1.2.3 does not have a pre-release, use --pre PRE
 ```
 
-**FILE 起源** (ファイルから読まれた version): file path + version field path で wrap される。
+**FILE 起源** (ファイルから読んだ version): ファイルの path とファイル内の version の位置を前に付ける。
 
 ```
 bump-semver: Cargo.toml:[package].version=1.2.3-rc1: rc1 is not incremental, use --pre PRE
 bump-semver: package.json:$.version=1.2.3: 1.2.3 does not have a pre-release, use --pre PRE
 ```
 
-**不一致エラー** (複数 INPUT で値がズレている場合): カラム整列で縦列挙される。
+**不一致のエラー** (複数の INPUT で値が食い違う場合): 列を揃えて縦に並べる。`get` の時は先頭の `bump-semver: ` が付かない。
 
 ```
 bump-semver: version mismatch:
@@ -701,16 +793,28 @@ bump-semver: version mismatch:
   <argv>                       = 1.2.3-rc.1
 ```
 
-起源ラベル: `<file>:<path>` (FILE 起源) / `<argv>` または `<argv:N>` (位置引数の VER) / `<stdin>` (`-` 経由)。
+起源のラベル: `<file>:<path>` (FILE 起源) / `<argv>` または `<argv:N>` (位置引数の VER) / `<stdin>` (`-` から)。
 
 ### 終了コード
 
-- `0` — 成功 / 述語が真 (`compare`、`vcs is`)
-- `1` — 述語が偽 (`compare`、`vcs is` — stderr は silent)
-- `2` — エラー (パース失敗、整合性 NG、未対応ファイル、排他オプション違反、IO エラー、`vcs` の未知 verb/key 等)
-- `3` — VCS 実行エラー (`vcs` サブコマンドのみ: リポ外、git/jj 実行失敗)
-- `4` — 曖昧 (`vcs` サブコマンドのみ: DETACHED HEAD、同じ head に bookmark が複数)
-- `5` — non-fast-forward push (`vcs push` のみ; remote が divergent — fetch + reconcile してから retry)
+- `0` — 成功 / 述語が真
+- `1` — 述語が偽、または不一致:
+  - `compare` (失敗したペアを stderr に出す)
+  - `get` の version / name の不一致 (一覧を stderr に出す)
+  - `vcs is` (stderr には何も出さない)
+  - `vcs diff -q` の差分あり (stderr には何も出さない)
+  - `vcs outdated` の stale / missing / untracked、または `--strict` でリテラルの FROM が 0 件
+- `2` — エラー (パースの失敗、bump 系の version / name の不一致、未対応のファイル、同時に指定できないオプション、IO エラー、`vcs` の未知のサブコマンド / key などの usage エラー)
+- `3` — VCS の実行エラー (`vcs` サブコマンドのみ: リポの外、git / jj の実行の失敗、`vcs get latest-tag` / `latest-release` で該当が無い)
+- `4` — 曖昧、または整合性違反 (`vcs` サブコマンドのみ):
+  - `vcs get current-branch`: DETACHED HEAD、head に bookmark が無い、または同じ head に bookmark が複数
+  - `vcs get repository` / `repository-url`: remote を 1 つに選べない
+  - `vcs get default-branch-path`: default branch を checkout している worktree が無い
+  - `vcs tag push`: 既存の tag が別の rev を指している
+- `5` — non-fast-forward (`vcs` サブコマンドのみ):
+  - `vcs push`: remote が拒否した (fetch して統合してから再実行する)
+  - `vcs promote` / `vcs bookmark set`: 移動が後ろや横への移動になる
+  - ほかに `vcs get default-branch-path` で、default branch を checkout している worktree が複数あって 1 つに決められない場合も 5
 
 ## シェル補完
 
@@ -722,23 +826,23 @@ bump-semver completion <bash|zsh|fish|powershell>
 
 ## 機能
 
-現状の機能一覧:
+現在の機能:
 
-- **bump / read / compare**: `major` / `minor` / `patch` / `pre` / `get`、および precision grid 5 × 4 = 20 OP の `compare`。
-- **basename による形式自動判定**: TOML / JSON / YAML / XML マニフェスト + 多数の text+regex 形式 (Cargo / npm / PEP 621 / Maven / Gradle / .NET / Xcode 等) に対応し、backup suffix の fallback も持つ。
-- **カスタムルール**: builtin の表に無い SOURCE 用に `--define-rule`。
-- **柔軟な入力**: FILE / 生 VER / `-` (stdin) / `vcs:` (jj or git から読む) / `cmd:` (shell コマンドから読む) / `glob:` / `file:`。
-- **`vcs` サブコマンド**: git/jj を抽象化したヘルパー群 (`get` / `is` / `diff` / `commit` / `fetch` / `push` / `tag` / `get latest-tag` / `get latest-release` / `outdated`)。
-- **構造化出力** (`--json`) と bash / zsh / fish / powershell のシェル補完。
+- **bump / 読み取り / 比較**: `major` / `minor` / `patch` / `pre` / `get` と、5 種 × 4 精度 = 20 OP の `compare`。
+- **basename による形式の自動判定**: TOML / JSON / YAML / XML のマニフェストと、多数の text + regex の形式 (Cargo / npm / PEP 621 / Maven / Gradle / .NET / Xcode / MoonBit など) に対応し、バックアップ系の suffix の fallback も持つ。
+- **カスタムルール**: 組み込みの表に無い入力ファイル用の `--define-rule`。
+- **柔軟な入力**: FILE / 生の VER / `-` (stdin) / `vcs:` (jj または git から読む) / `cmd:` (shell コマンドから読む) / `glob:` / `file:`。
+- **`vcs` サブコマンド**: git と jj の違いを吸収するヘルパー群 (`get` / `is` / `diff` / `commit` / `fetch` / `push` / `bookmark set` / `promote` / `sync` / `tag push` / `tag delete` / `outdated`)。
+- **JSON 出力** (`--json`) と bash / zsh / fish / powershell のシェル補完。
 
-version ごとの完全な履歴は [CHANGELOG.md](./CHANGELOG.md)。設計判断は [docs/decisions/](./docs/decisions/)、将来検討項目は [docs/ROADMAP.md](./docs/ROADMAP.md) を参照。
+バージョンごとの完全な履歴は [CHANGELOG.md](./CHANGELOG.md)。設計判断は [docs/decisions/](./docs/decisions/)、今後の検討項目は [docs/ROADMAP.md](./docs/ROADMAP.md) を参照。
 
-## builtin に無い形式が必要なら
+## 組み込みに無い形式が必要なら
 
-経路は 2 つ:
+方法は 2 つ:
 
-- **待たない** — [`--define-rule`](#カスタムルール---define-rule) で自分で抽出を定義する。即座に動く。
-- **みんなのために builtin 化** — [Built-in format request](https://github.com/kawaz/bump-semver/issues/new?template=format-request.yml) を起票する。スコープと PR ガイドラインは [CONTRIBUTING.md](./CONTRIBUTING.md) を参照。
+- **待たない** — [`--define-rule`](#カスタムルール---define-rule) で自分で抽出を定義する。すぐに使える。
+- **みんなのために組み込みにする** — [Built-in format request](https://github.com/kawaz/bump-semver/issues/new?template=format-request.yml) を起票する。範囲と PR のガイドラインは [CONTRIBUTING.md](./CONTRIBUTING.md) を参照。
 
 ## ライセンス
 

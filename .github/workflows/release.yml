@@ -5,12 +5,25 @@ on:
     branches: [main]
     paths:
       - "VERSION"
+  # GitHub release を作る前に失敗した release の再実行用 (release 済みの version は check-version が断る)
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # CI が通った commit だけを release する。ci.yml を workflow_call で呼んでから進む。
+  # workflow_run で CI の完了を待つ形は、crates.io の trusted publishing が断るので
+  # canonical として全リポで使えない。そちらに揃えてこの形にしている。
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   check-version:
+    needs: ci
+    # dispatch は任意の branch を指定できるので、未合流のコードを release しないよう main に限る
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.current }}
@@ -216,6 +229,10 @@ jobs:
             --generate-notes \
             bump-semver-*
 
+  # Design rationale: crates.io の publish は tag より前に置くが、formula は GitHub release の後に置く。
+  # formula の URL はこの release の asset を指すので、先に push すると brew が 404 を引く formula を配ることになる。
+  # この job が失敗すると tag は残り、新しい run は check-version で止まる。同じ run の
+  # "Re-run failed jobs" で直す (formula が既に最新ならこの step は何もしない)。
   update-homebrew:
     needs: [check-version, release]
     runs-on: ubuntu-latest

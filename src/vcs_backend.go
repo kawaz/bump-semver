@@ -442,14 +442,16 @@ type vcsBackend interface {
 	BookmarkSet(opts bookmarkSetOpts) error
 
 	// Sync rebases the current worktree / workspace onto opts.Onto. The
-	// `--onto` is required (no default-推論 — the caller names it
+	// `--onto` is required (no default inference — the caller names it
 	// explicitly to keep the side-effect predictable).
 	//
 	//   - git: `git rebase <onto>` on the current branch.
 	//   - jj: `jj rebase -d <onto>` against the entire workspace.
 	//
-	// Conflict resolution is left to the user — the verb propagates the
-	// underlying tool's conflict exit (typically *exitErr{exitCodeVCSExec}).
+	// A conflict is reported as *exitErr{exitCodeVCSExec} (exit 3) and its
+	// resolution is left to the user. git's rebase fails on its own; jj's
+	// rebase succeeds with conflicted commits, so the jj backend checks for
+	// them after the rebase.
 	Sync(opts syncOpts) error
 }
 

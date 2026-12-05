@@ -571,6 +571,76 @@ func TestVcs_Sync_Jj_UnknownOnto(t *testing.T) {
 	}
 }
 
+// jj rebase exits 0 on a content conflict, so Sync must detect the conflicted workspace commits and report exit 3, keeping the conflicted rebase for manual resolution (sync --help).
+func TestVcs_Sync_Jj_Conflict(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	defaultDir, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "commit", "-m", "advance main", "VERSION")
+	runIn(t, defaultDir, "jj", "bookmark", "set", "main", "-r", "@-")
+	newMainCommit := strings.TrimSpace(runInOut(t, defaultDir, "jj", "log", "-r", "main", "--no-graph", "-T", `commit_id ++ "\n"`))
+	if err := writeFile(filepath.Join(wsDir, "VERSION"), "2.0.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wsDir, "jj", "commit", "-m", "feature work", "VERSION")
+	withCwd(t, wsDir, func() {
+		err := (&jjBackend{}).Sync(syncOpts{Onto: "main"})
+		ee, ok := err.(*exitErr)
+		if !ok || ee.code != exitCodeVCSExec || !strings.Contains(ee.msg, "VERSION") {
+			t.Errorf("Sync err = %v, want conflict exit 3 naming the conflicted path", err)
+		}
+	})
+	if parent := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@--", "--no-graph", "-T", `commit_id ++ "\n"`)); parent != newMainCommit {
+		t.Errorf("after conflicted Sync: @-- = %s, want %s (= rebase result kept)", parent, newMainCommit)
+	}
+	if out := runInOut(t, wsDir, "jj", "log", "-r", "conflicts() & @-", "--no-graph", "-T", `"CONFLICTED\n"`); !strings.Contains(out, "CONFLICTED") {
+		t.Errorf("conflicted Sync did not leave the feature commit conflicted for jj resolution:\n%s", out)
+	}
+}
+
+// A conflict left in onto's ancestry (resolved by a later commit) is not the workspace's rebase result, so the sync stays clean (exit 0).
+func TestVcs_Sync_Jj_ConflictBelowOnto(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	defaultDir, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	// main side: two siblings edit VERSION, a merge of them is conflicted, and a child commit resolves it.
+	runIn(t, defaultDir, "jj", "new", "@-", "-m", "side a")
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "new", "@-", "-m", "side b")
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.6.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "new", `description(substring:"side a")`, "@", "-m", "conflicted merge")
+	runIn(t, defaultDir, "jj", "new", "-m", "resolve")
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.6.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "bookmark", "set", "main", "-r", "@")
+	// runInOut mixes jj's stderr warnings into the output, so the fixture checks look for a template marker.
+	if out := runInOut(t, defaultDir, "jj", "log", "-r", "conflicts() & ::main", "--no-graph", "-T", `"CONFLICTED\n"`); !strings.Contains(out, "CONFLICTED") {
+		t.Fatalf("fixture: main's ancestry has no conflicted commit:\n%s", out)
+	}
+	if out := runInOut(t, defaultDir, "jj", "log", "-r", "conflicts() & main", "--no-graph", "-T", `"CONFLICTED\n"`); strings.Contains(out, "CONFLICTED") {
+		t.Fatalf("fixture: main itself is still conflicted:\n%s", out)
+	}
+	if err := writeFile(filepath.Join(wsDir, "NEWFILE"), "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wsDir, "jj", "commit", "-m", "feature work", "NEWFILE")
+	withCwd(t, wsDir, func() {
+		if err := (&jjBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v (a conflict below onto must not be reported)", err)
+		}
+	})
+}
+
 func TestVcs_Sync_MissingOnto_Git(t *testing.T) {
 	if !gitAvailable() {
 		t.Skip("git not available")

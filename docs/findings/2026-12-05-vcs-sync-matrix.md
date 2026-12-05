@@ -4,7 +4,7 @@
 
 ## 結論
 
-10 マスのうち 9 マスは DR-0038 と `vcs sync --help` の約束どおり。**jj で conflict が起きた時だけ、conflict を抱えたまま exit 0 を返す** (help は「Conflicts are propagated as exit 3」)。`jj rebase` は conflict を作っても成功の終了コードで warning を stdout に出すので、終了コードだけを見る今の実装 (`src/vcs_backend_jj.go` の Sync) では検知できない。
+10 マスのうち 9 マスは DR-0038 と `vcs sync --help` の約束どおりだった。**jj で conflict が起きた時だけ、conflict を抱えたまま exit 0 を返していた** (help は「Conflicts are propagated as exit 3」)。`jj rebase` は conflict を作っても終了コード 0 で warning を出すだけなので、終了コードでは検知できない。jj backend の Sync は rebase の後に `conflicts() & ((<onto>)..@)` を調べ、該当があれば exit 3 にするよう直した (下の表の実測は直す前のもの)。
 
 ## 条件
 
@@ -34,4 +34,4 @@ issue の表は「feature が main の祖先」を no-op と見込んでいた�
 
 ## テスト
 
-`src/vcs_worktree_test.go` に、一致した 9 ケース (git: 同じ commit / 祖先 / 巻き戻し方向 / 存在しない ref / conflict、jj: 同じ commit / 祖先 / 巻き戻し方向 / 存在しない ref) を追加した。jj の conflict は直してからテストを足す。
+`src/vcs_worktree_test.go` に、一致した 9 ケース (git: 同じ commit / 祖先 / 巻き戻し方向 / 存在しない ref / conflict、jj: 同じ commit / 祖先 / 巻き戻し方向 / 存在しない ref) を追加した。jj の conflict は直した後に `TestVcs_Sync_Jj_Conflict` (exit 3 と rebase 結果が残ること) と `TestVcs_Sync_Jj_ConflictBelowOnto` (onto の祖先にある conflict を拾わないこと) を足した。

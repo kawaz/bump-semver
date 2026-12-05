@@ -1277,6 +1277,13 @@ func (j *jjBackend) BookmarkSet(opts bookmarkSetOpts) error {
 
 // Sync rebases the current workspace onto opts.Onto via `jj rebase -d`.
 // The dispatcher pre-validates Onto is non-empty.
+//
+// `jj rebase` exits 0 even when the rebased commits end up conflicted
+// (it only prints a warning), so after a successful rebase the workspace's
+// own commits (`(<onto>)..@`, i.e. excluding onto and its ancestors) are
+// checked with `conflicts()`. Any hit is reported as exit 3 with jj's own
+// conflict paths and resolution hint. The conflicted rebase result is kept
+// as-is, matching git, which leaves the interrupted rebase for the user.
 func (j *jjBackend) Sync(opts syncOpts) error {
 	if opts.Onto == "" {
 		return &exitErr{code: exitCodeUsage, msg: "sync: --onto is required"}
@@ -1292,8 +1299,47 @@ func (j *jjBackend) Sync(opts syncOpts) error {
 		}
 		return &exitErr{code: exitCodeVCSExec, msg: joined}
 	}
+	conflicted, err := j.syncConflicts(opts.Onto)
+	if err != nil {
+		return err
+	}
+	if len(conflicted) > 0 {
+		msg := fmt.Sprintf("sync: %d commit(s) on top of %s are conflicted: %s; resolve them with `jj resolve` (or edit the conflict markers) and squash the resolution into the conflicted commit",
+			len(conflicted), opts.Onto, strings.Join(conflicted, ", "))
+		if diag := strings.TrimSpace(stderr); diag != "" {
+			msg += "\n" + diag
+		}
+		return &exitErr{code: exitCodeVCSExec, msg: msg}
+	}
 	writePushDiagnostic(opts.Stdout, stderr)
 	return nil
+}
+
+// syncConflicts lists the conflicted commits that belong to the workspace
+// after rebasing onto onto, one `<change_id> <commit_id>` entry per commit.
+// onto is parenthesized because the caller passes it verbatim to
+// `jj rebase -d`, so it may be any revset expression.
+func (j *jjBackend) syncConflicts(onto string) ([]string, error) {
+	revset := fmt.Sprintf("conflicts() & ((%s)..@)", onto)
+	stdout, stderr, code, runErr := runBackendCapture("jj", "log", "--no-graph", "-r", revset,
+		"-T", `change_id.short() ++ " " ++ commit_id.short() ++ "\n"`)
+	if runErr != nil {
+		return nil, &exitErr{code: exitCodeVCSExec, msg: runErr.Error()}
+	}
+	if code != 0 {
+		joined := strings.TrimSpace(stderr)
+		if joined == "" {
+			joined = strings.TrimSpace(stdout)
+		}
+		return nil, &exitErr{code: exitCodeVCSExec, msg: joined}
+	}
+	var out []string
+	for _, line := range strings.Split(stdout, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out, nil
 }
 
 // jjStringLiteral wraps s in jj-revset double-quote form. Internal `"`

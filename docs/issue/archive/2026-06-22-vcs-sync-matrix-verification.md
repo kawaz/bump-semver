@@ -1,9 +1,10 @@
 ---
 title: vcs sync の動作マトリクス検証 (= 既に sync 済 / divergent / conflict 各ケース)
-status: open
+status: resolved
 category: task
 created: 2026-06-22T22:08:18+09:00
 origin: 自リポ TODO
+close_reason: implemented
 ---
 
 # vcs sync の動作マトリクス検証 (= 既に sync 済 / divergent / conflict 各ケース)
@@ -58,4 +59,4 @@ DR-0038 で land した `vcs sync --onto REF` の動作確認は v0.40.0 のテ�
 
 ## 結果 (2026-12-05)
 
-[docs/findings/2026-12-05-vcs-sync-matrix.md](../findings/2026-12-05-vcs-sync-matrix.md) に記録した。10 マス中 9 マスは仕様どおりで、テストに固定した。jj で conflict が起きた時だけ exit 0 を返す (約束は exit 3) ので、直している。直してテストを足したら close する。
+[docs/findings/2026-12-05-vcs-sync-matrix.md](../../findings/2026-12-05-vcs-sync-matrix.md) に記録した。10 マス中 9 マスは仕様どおりで、テストに固定した。jj で conflict が起きた時だけ exit 0 を返していた (約束は exit 3) ので、rebase の後に conflict を調べて exit 3 にするよう直し、テストを足した。

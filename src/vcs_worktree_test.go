@@ -383,6 +383,194 @@ func TestVcs_Sync_Jj(t *testing.T) {
 	}
 }
 
+// A branch already pointing at the destination must not acquire an extra commit: rebase has nothing to replay (DR-0038).
+func TestVcs_Sync_Git_AlreadyAtOnto(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not available")
+	}
+	_, wtDir := setupGitRepoWithWorktree(t, "1.0.0", "wt", "feature/x")
+	before := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD"))
+	withCwd(t, wtDir, func() {
+		if err := (&gitBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+	})
+	if after := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD")); after != before {
+		t.Errorf("HEAD changed from %s to %s on an already synced branch", before, after)
+	}
+}
+
+// A branch still at the common ancestor has no commits to replay; rebase fast-forwards it to the destination (DR-0038).
+func TestVcs_Sync_Git_Ancestor(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not available")
+	}
+	mainDir, wtDir := setupGitRepoWithWorktree(t, "1.0.0", "wt", "feature/x")
+	if err := writeFile(filepath.Join(mainDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, mainDir, "git", "add", "VERSION")
+	runIn(t, mainDir, "git", "commit", "-qm", "advance main")
+	want := strings.TrimSpace(runInOut(t, mainDir, "git", "rev-parse", "HEAD"))
+	withCwd(t, wtDir, func() {
+		if err := (&gitBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+	})
+	if got := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD")); got != want {
+		t.Errorf("HEAD = %s, want main = %s", got, want)
+	}
+}
+
+// Rebasing onto an ancestor is already up to date: it must not rewind a feature branch (DR-0038).
+func TestVcs_Sync_Git_Backwards(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not available")
+	}
+	_, wtDir := setupGitRepoWithWorktree(t, "1.0.0", "wt", "feature/x")
+	if err := writeFile(filepath.Join(wtDir, "NEWFILE"), "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wtDir, "git", "add", "NEWFILE")
+	runIn(t, wtDir, "git", "commit", "-qm", "feature work")
+	before := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD"))
+	withCwd(t, wtDir, func() {
+		if err := (&gitBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+	})
+	if after := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD")); after != before {
+		t.Errorf("HEAD changed from %s to %s when destination was an ancestor", before, after)
+	}
+}
+
+// An unknown destination is a VCS resolution failure (exit 3), with no branch change (sync --help).
+func TestVcs_Sync_Git_UnknownOnto(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not available")
+	}
+	_, wtDir := setupGitRepoWithWorktree(t, "1.0.0", "wt", "feature/x")
+	before := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD"))
+	withCwd(t, wtDir, func() {
+		err := (&gitBackend{}).Sync(syncOpts{Onto: "missing-reference"})
+		ee, ok := err.(*exitErr)
+		if !ok || ee.code != exitCodeVCSExec {
+			t.Errorf("Sync err = %v, want VCS subprocess exit 3", err)
+		}
+	})
+	if after := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD")); after != before {
+		t.Errorf("HEAD changed from %s to %s after unknown destination", before, after)
+	}
+}
+
+// A content conflict leaves git's rebase in progress and reports exit 3 for manual resolution (sync --help).
+func TestVcs_Sync_Git_Conflict(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not available")
+	}
+	mainDir, wtDir := setupGitRepoWithWorktree(t, "1.0.0", "wt", "feature/x")
+	if err := writeFile(filepath.Join(mainDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, mainDir, "git", "add", "VERSION")
+	runIn(t, mainDir, "git", "commit", "-qm", "advance main")
+	if err := writeFile(filepath.Join(wtDir, "VERSION"), "2.0.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wtDir, "git", "add", "VERSION")
+	runIn(t, wtDir, "git", "commit", "-qm", "feature work")
+	withCwd(t, wtDir, func() {
+		err := (&gitBackend{}).Sync(syncOpts{Onto: "main"})
+		ee, ok := err.(*exitErr)
+		if !ok || ee.code != exitCodeVCSExec || ee.msg == "" {
+			t.Errorf("Sync err = %v, want conflict exit 3 with git diagnostic", err)
+		}
+	})
+	if unmerged := strings.TrimSpace(runInOut(t, wtDir, "git", "ls-files", "-u")); unmerged == "" {
+		t.Error("conflict did not leave unmerged VERSION for git rebase resolution")
+	}
+}
+
+// Rebasing @ onto itself has no revisions to rebase, so it must leave the working copy untouched (DR-0038).
+func TestVcs_Sync_Jj_AlreadyAtOnto(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	_, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	runIn(t, wsDir, "jj", "bookmark", "set", "main", "-r", "@")
+	before := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@", "--no-graph", "-T", `commit_id ++ "\n"`))
+	withCwd(t, wsDir, func() {
+		if err := (&jjBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+	})
+	if after := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@", "--no-graph", "-T", `commit_id ++ "\n"`)); after != before {
+		t.Errorf("@ changed from %s to %s when already at destination", before, after)
+	}
+}
+
+// An empty workspace @ whose parent is behind main is rebased to become main's child (DR-0038).
+func TestVcs_Sync_Jj_Ancestor(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	defaultDir, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "commit", "-m", "advance main", "VERSION")
+	runIn(t, defaultDir, "jj", "bookmark", "set", "main", "-r", "@-")
+	want := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "main", "--no-graph", "-T", `commit_id ++ "\n"`))
+	withCwd(t, wsDir, func() {
+		if err := (&jjBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+	})
+	if got := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@-", "--no-graph", "-T", `commit_id ++ "\n"`)); got != want {
+		t.Errorf("@- = %s, want main = %s", got, want)
+	}
+}
+
+// When main is already an ancestor of the workspace, jj skips all commits rather than moving @ backwards (DR-0038).
+func TestVcs_Sync_Jj_Backwards(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	_, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	if err := writeFile(filepath.Join(wsDir, "NEWFILE"), "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wsDir, "jj", "commit", "-m", "feature work", "NEWFILE")
+	before := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@", "--no-graph", "-T", `commit_id ++ "\n"`))
+	withCwd(t, wsDir, func() {
+		if err := (&jjBackend{}).Sync(syncOpts{Onto: "main"}); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+	})
+	if after := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@", "--no-graph", "-T", `commit_id ++ "\n"`)); after != before {
+		t.Errorf("@ changed from %s to %s when main was an ancestor", before, after)
+	}
+}
+
+// An unknown destination is a VCS resolution failure (exit 3), without modifying @ (sync --help).
+func TestVcs_Sync_Jj_UnknownOnto(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	_, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	before := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@", "--no-graph", "-T", `commit_id ++ "\n"`))
+	withCwd(t, wsDir, func() {
+		err := (&jjBackend{}).Sync(syncOpts{Onto: "missing-reference"})
+		ee, ok := err.(*exitErr)
+		if !ok || ee.code != exitCodeVCSExec {
+			t.Errorf("Sync err = %v, want VCS subprocess exit 3", err)
+		}
+	})
+	if after := strings.TrimSpace(runInOut(t, wsDir, "jj", "log", "-r", "@", "--no-graph", "-T", `commit_id ++ "\n"`)); after != before {
+		t.Errorf("@ changed from %s to %s after unknown destination", before, after)
+	}
+}
+
 func TestVcs_Sync_MissingOnto_Git(t *testing.T) {
 	if !gitAvailable() {
 		t.Skip("git not available")

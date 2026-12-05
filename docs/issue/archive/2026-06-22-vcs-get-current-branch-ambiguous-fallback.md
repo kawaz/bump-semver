@@ -1,9 +1,10 @@
 ---
 title: vcs get current-branch ambiguous の subshell 罠を library 側で吸収できないか
-status: open
+status: resolved
 category: request
 created: 2026-06-22T22:06:01+09:00
 origin: 自リポ TODO
+close_reason: documented
 ---
 
 # vcs get current-branch ambiguous の subshell 罠を library 側で吸収できないか
@@ -98,3 +99,13 @@ result=$(bump-semver vcs is on-default-branch --verbose --json)
 - 現状 (= 案 D) で機能はしているので緊急性は低い
 - 設計判断要素 (= どの案を採るか / そもそも CLI 側で吸収すべきか) は当事者判断に委ねる
 - スコープ外: 4 リポの justfile 書き換え (= 採用案に応じて段階移行)
+
+## 対応 (2026-12-05)
+
+案 D (CLI は変えず、利用側の `2>/dev/null || echo "(ambiguous)"` を正式な形にする) を採った。
+
+- exit 4 は「branch を答えられない」という意味のある結果で、緩めると呼び出し側が ambiguous を区別できなくなる
+- 案 A / B はシェルの `||` で書けることを CLI のフラグで肩代わりするだけで、同じフラグを他の get key にも足す圧が生まれる
+- 案 C は exit code だけを返す `is` に出力の責務を足すことになる
+
+DR-0038 の Adoption pattern の例を、フォールバック付きの形 (と `%q` でなく `%s`) に直し、理由を 1 段落足した。canonical justfile の `check-on-default-branch` も同じ形にした。

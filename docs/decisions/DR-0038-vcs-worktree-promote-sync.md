@@ -165,14 +165,16 @@ v0.40.0 land 直後の dogfood で **kawaz の jj 運用が `vcs is worktree` �
 [script]
 check-on-default-branch:
     if ! bump-semver vcs is on-default-branch; then
-        cur=$(bump-semver vcs get current-branch)
+        cur=$(bump-semver vcs get current-branch 2>/dev/null || echo "(ambiguous)")
         bn=$(bump-semver vcs get default-branch)
-        printf >&2 "⚠ 現在 %q bookmark/branch にいます。%s に合流してから push してください\n  1. bump-semver vcs sync --onto %s@origin\n  2. bump-semver vcs promote\n  3. %s ワークスペースに移動して just push\n" "$cur" "$bn" "$bn" "$bn"
+        printf >&2 "⚠ 現在 %s bookmark/branch にいます。%s に合流してから push してください\n  1. bump-semver vcs sync --onto %s@origin\n  2. bump-semver vcs promote\n  3. %s ワークスペースに移動して just push\n" "$cur" "$bn" "$bn" "$bn"
         exit 1
     fi
 
 push: check-on-default-branch ...
 ```
+
+`vcs get current-branch` は branch が一意に決まらない時 (detached HEAD、同じ head に bookmark が複数) に exit 4 を返す。`set -e` の script ではそのまま recipe が死んで hint が出ないので、hint 用の取得には `2>/dev/null || echo "(ambiguous)"` を付ける。CLI 側にフォールバック用のフラグは持たせない (シェルの `||` で表せることを、全 get key に同じフラグを足して肩代わりしない)。
 
 `vcs is worktree` predicate 自体は git linked worktree シナリオで有用なので削除しない。両 predicate を持つ意義は明確に分離 = `is worktree` は「**場所** (linked worktree かどうか)」、`is on-default-branch` は「**bookmark/branch** (default かどうか)」。push gate には後者が適している。
 

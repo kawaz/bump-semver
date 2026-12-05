@@ -72,7 +72,7 @@ func TestNewVcsBackend_Override(t *testing.T) {
 // TestNewVcsBackend_NoRepo: no .git / .jj in cwd ancestors is an error.
 func TestNewVcsBackend_NoRepo(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := nonVcsTempDir(t)
 	withCwd(t, dir, func() {
 		_, err := newVcsBackend(vcsAuto)
 		if err == nil {

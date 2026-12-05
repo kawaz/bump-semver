@@ -197,7 +197,7 @@ func TestRun_VcsGet_Quiet(t *testing.T) {
 // usage errors.
 func TestRun_VcsGet_NoRepo(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := nonVcsTempDir(t)
 	withCwd(t, dir, func() {
 		var stderr bytes.Buffer
 		err := run([]string{"vcs", "get", "backend"}, bytes.NewReader(nil), &bytes.Buffer{}, &stderr)

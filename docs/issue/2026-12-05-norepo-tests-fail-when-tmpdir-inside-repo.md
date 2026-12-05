@@ -1,6 +1,7 @@
 ---
 title: TMPDIR がリポの中を向いていると「リポの外」を前提にしたテスト 5 件が落ちる
-status: open
+status: resolved
+close_reason: implemented
 category: bug
 created: 2026-12-05T22:30:00+09:00
 origin: 自リポ TODO
@@ -28,4 +29,9 @@ Claude Code のセッションでは `TMPDIR` が `<リポ>/tmp.local/<セッシ
 
 ## 受け入れ条件
 
-- [ ] `TMPDIR` がリポの中を向いたまま `go test ./src/...` が通る
+- [x] `TMPDIR` がリポの中を向いたまま `go test ./src/...` が通る
+
+## 対応 (2026-12-05)
+
+bump-semver は git / jj のコマンドに聞かず、`detectVcs` が cwd から親へ `.jj` / `.git` を探すので、`GIT_CEILING_DIRECTORIES` では止まらない。テスト側に `nonVcsTempDir(t)` (src/testhelper_test.go) を足し、`os.TempDir()`、次に `/tmp` の順に、親に `.jj` / `.git` が無いと確かめた場所に一時ディレクトリを作る。どこも条件を満たさなければ理由を付けて t.Fatal する。5 件の `t.TempDir()` をこれに置き換えた。TMPDIR がリポの中のまま `go test ./src/...` が全件通る。
+

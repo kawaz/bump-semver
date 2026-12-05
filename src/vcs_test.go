@@ -466,7 +466,7 @@ func TestDetectVcs_Git(t *testing.T) {
 
 // TestDetectVcs_NoRepo: no .git / .jj anywhere in the chain is an error.
 func TestDetectVcs_NoRepo(t *testing.T) {
-	dir := t.TempDir()
+	dir := nonVcsTempDir(t)
 	withCwd(t, dir, func() {
 		_, err := detectVcs(vcsAuto)
 		if err == nil {

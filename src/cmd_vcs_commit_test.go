@@ -373,7 +373,7 @@ func TestRun_VcsCommit_Amend_PathAndStaged_Rejected(t *testing.T) {
 // surface exit 3 (newVcsBackend failure), consistent with get/is/diff.
 func TestRun_VcsCommit_NotARepo(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := nonVcsTempDir(t)
 	withCwd(t, dir, func() {
 		var stderr bytes.Buffer
 		err := run([]string{"vcs", "commit", "-m", "x"},

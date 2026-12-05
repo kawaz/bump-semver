@@ -241,7 +241,7 @@ func TestRun_VcsIs_NoRepo_Clean(t *testing.T) {
 // DR-0020: "曖昧・期待外はエラー".
 func TestRun_VcsIs_NoRepo_Git(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	dir := nonVcsTempDir(t)
 	withCwd(t, dir, func() {
 		var stderr bytes.Buffer
 		err := run([]string{"vcs", "is", "git"}, bytes.NewReader(nil), &bytes.Buffer{}, &stderr)

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -17,6 +19,71 @@ func tempWriteFiles(t *testing.T, files map[string]string) string {
 		}
 	}
 	return dir
+}
+
+// nonVcsTempDir returns a fresh empty directory that has no `.jj` / `.git`
+// in itself or any ancestor, for tests asserting behaviour outside a VCS.
+// t.TempDir() alone is not enough: when TMPDIR points inside a repository
+// (e.g. <repo>/tmp.local/<id>/), detectVcs walks up and finds that repo.
+// The walk in detectVcs is our own os.Stat loop, so GIT_CEILING_DIRECTORIES
+// or jj settings cannot bound it; picking a verified location is the only
+// way. The ancestor check is written independently of probeRepoMarkers so
+// the fixture does not depend on the code under test.
+func nonVcsTempDir(t *testing.T) string {
+	t.Helper()
+	roots := []string{os.TempDir()}
+	if runtime.GOOS != "windows" {
+		roots = append(roots, "/tmp")
+	}
+	var rejected []string
+	for _, root := range roots {
+		if marker := findVcsMarkerUpward(root); marker != "" {
+			rejected = append(rejected, root+" (found "+marker+")")
+			continue
+		}
+		dir, err := os.MkdirTemp(root, "bump-semver-novcs-")
+		if err != nil {
+			rejected = append(rejected, root+" ("+err.Error()+")")
+			continue
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		if marker := findVcsMarkerUpward(dir); marker != "" {
+			t.Fatalf("nonVcsTempDir: %s unexpectedly sits under %s", dir, marker)
+		}
+		return dir
+	}
+	t.Fatalf("nonVcsTempDir: no candidate directory outside a VCS repository: %s", strings.Join(rejected, "; "))
+	return ""
+}
+
+// findVcsMarkerUpward returns the first `.jj` / `.git` path found in dir or
+// its ancestors (checking both the given path and its symlink-resolved
+// form, since os.Getwd may report either), or "" if none exists.
+func findVcsMarkerUpward(dir string) string {
+	starts := []string{dir}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != dir {
+		starts = append(starts, resolved)
+	}
+	for _, start := range starts {
+		d, err := filepath.Abs(start)
+		if err != nil {
+			return start + " (abs: " + err.Error() + ")"
+		}
+		for {
+			for _, name := range []string{".jj", ".git"} {
+				p := filepath.Join(d, name)
+				if _, err := os.Stat(p); err == nil {
+					return p
+				}
+			}
+			parent := filepath.Dir(d)
+			if parent == d {
+				break
+			}
+			d = parent
+		}
+	}
+	return ""
 }
 
 func mustRun(t *testing.T, argv ...string) string {

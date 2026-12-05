@@ -1,6 +1,6 @@
 # Decision Records (DR) Index
 
-bump-semver の設計判断記録一覧。ファイル名は `DR-NNNN-title.md` (4 桁ゼロパディング)。`docs-structure.md` ルールに従い `## Active` / `## Archived` / `## Moved to research/` で区分する。
+bump-semver の設計判断記録一覧。ファイル名は `DR-NNNN-title.md` (4 桁ゼロパディング)。`## Active` / `## Archived` / `## Moved to research/` で区分する。
 
 ## Active
 

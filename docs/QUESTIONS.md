@@ -48,6 +48,15 @@
 
 関連: [11-22](./issue/2026-11-22-vcs-outdated-no-way-to-mark-reviewed.md)
 
+### IS-Q4: 「default branch に居なければ手順を出して失敗する」gate を bump-semver 側に持たせるか
+
+今は canonical justfile の `check-on-default-branch` が `[script]` の if と printf で手順を出し、同じ printf が各リポの justfile に別の文言で複製されている。reference の justfile/recipes は「条件分岐はコマンド側に持たせ recipe は 1 行」としていて、これに外れている。`vcs is` は偽を黙って返す決め (DR-0020) なので、そこに出力させる形は取れない。
+
+- [ ] a: 失敗時に stderr へ手順を出す検査用の口を足す (例 `vcs check on-default-branch`)。recipe は 1 行に戻り、文言は 1 か所で直せる (推し)
+- [ ] b: 持たせない。各リポの justfile が printf の `[script]` を持つことを recipes の例外として書く
+
+関連: [外部レビューの照合](./issue/2026-09-10-ecosystem-review-2026-09.md)
+
 ### DOC-Q1: README の構成を組み替えるか
 
 README-ja.md は 745 行 (68KB) で、694 行が「使い方」1 節に入り、vcs の詳細 250 行が冒頭近く、使用例が 559 行目、機能一覧が 723 行目にある。終了コードなどが複数の節に重複して書かれ、片方だけ古くなっていた (agy neon の添削で判明。誤りの訂正は別に進めている)。

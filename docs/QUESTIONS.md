@@ -55,7 +55,7 @@
 - [ ] a: 失敗時に stderr へ手順を出す検査用の口を足す (例 `vcs check on-default-branch`)。recipe は 1 行に戻り、文言は 1 か所で直せる (推し)
 - [ ] b: 持たせない。各リポの justfile が printf の `[script]` を持つことを recipes の例外として書く
 
-関連: [外部レビューの照合](./issue/2026-09-10-ecosystem-review-2026-09.md)
+関連: [外部レビューの照合](./issue/archive/2026-09-10-ecosystem-review-2026-09.md)
 
 ### IS-Q5: `glob:` が尊重する ignore の元を git と揃えるか
 

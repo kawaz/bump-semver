@@ -1,9 +1,10 @@
 ---
 title: エコシステム外部レビュー (2026-09) の指摘への対応検討
-status: open
+status: resolved
 category: task
 created: 2026-09-10T14:53:00+09:00
 origin: kawaz 依頼 (2026-09-10、claude-rules-personal セッション経由)
+close_reason: implemented
 ---
 
 # エコシステム外部レビュー (2026-09) の指摘への対応検討
@@ -41,3 +42,6 @@ kawaz からの依頼 (2026-09-10、claude-rules-personal セッション経由)
 - P-24 (all-or-nothing): 「半分だけ書き換わった状態を作らない」は誇張。DR-0035 は rename の段階の途中で失敗すると部分書き込みが残りうると明記している。rules-personal に反映する時はその旨を書く必要がある
 - P-47 (glob-backref spec の conformance fixture / corpus): 見送り。実装が bump-semver 1 つだけで、fixture の価値は 2 つ目の実装が出るか spec を独立リポに切り出す時に生まれる。その時に作る
 - P-2 / P-5 / P-12 / P-16: rules-personal のテンプレート側の話。テンプレートが決まったら他リポと一緒に追従する
+
+B-2 (README の冒頭と「使い方」の一覧) と B-3 (無い rule への参照) は 2026-12-05 に直した。B-4 の後半は IS-Q4、P-24 は rules-personal 側に残る。
+

@@ -1284,11 +1284,15 @@ func (j *jjBackend) BookmarkSet(opts bookmarkSetOpts) error {
 // checked with `conflicts()`. Any hit is reported as exit 3 with jj's own
 // conflict paths and resolution hint. The conflicted rebase result is kept
 // as-is, matching git, which leaves the interrupted rebase for the user.
+//
+// opts.Onto goes through the DR-0031 translateRev, so the git-style
+// `origin/main` resolves as `main@origin`.
 func (j *jjBackend) Sync(opts syncOpts) error {
 	if opts.Onto == "" {
 		return &exitErr{code: exitCodeUsage, msg: "sync: --onto is required"}
 	}
-	stdout, stderr, code, runErr := runBackendCapture("jj", "rebase", "-d", opts.Onto)
+	onto := translateRev(opts.Onto, vcsJj)
+	stdout, stderr, code, runErr := runBackendCapture("jj", "rebase", "-d", onto)
 	if runErr != nil {
 		return &exitErr{code: exitCodeVCSExec, msg: runErr.Error()}
 	}
@@ -1299,13 +1303,13 @@ func (j *jjBackend) Sync(opts syncOpts) error {
 		}
 		return &exitErr{code: exitCodeVCSExec, msg: joined}
 	}
-	conflicted, err := j.syncConflicts(opts.Onto)
+	conflicted, err := j.syncConflicts(onto)
 	if err != nil {
 		return err
 	}
 	if len(conflicted) > 0 {
 		msg := fmt.Sprintf("sync: %d commit(s) on top of %s are conflicted: %s; resolve them with `jj resolve` (or edit the conflict markers) and squash the resolution into the conflicted commit",
-			len(conflicted), opts.Onto, strings.Join(conflicted, ", "))
+			len(conflicted), onto, strings.Join(conflicted, ", "))
 		if diag := strings.TrimSpace(stderr); diag != "" {
 			msg += "\n" + diag
 		}

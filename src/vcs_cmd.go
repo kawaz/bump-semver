@@ -646,7 +646,8 @@ func runVcsCmdFetch(args cliArgs, stdout, stderr io.Writer) error {
 // Exit codes (DR-0020):
 //
 //   - 0  success (incl. idempotent no-op "remote already has it")
-//   - 2  usage error (NAME missing, positional args supplied, unknown flag)
+//   - 2  usage error (NAME missing / bad shape, positional args supplied,
+//     unknown flag)
 //   - 3  VCS subprocess error (unknown remote, network failure, not a repo)
 //   - 5  non-fast-forward rejection — the remote has commits we don't
 //     have. Hint mentions fetch+reconcile and that force push is
@@ -663,6 +664,13 @@ func runVcsCmdPush(args cliArgs, stdout, stderr io.Writer) error {
 	if *args.vcsPush.Name == "" {
 		return emitVcsUsage(stderr, args,
 			fmt.Errorf("vcs push: --branch/--bookmark value must not be empty"))
+	}
+	// 引数インジェクション対策 (C-1, DR-0034): NAME reaches `git push
+	// <remote> <name>:<name>` / `jj git push --bookmark <name>`, so a
+	// leading-`-` NAME would be parsed as an option. Same screen as
+	// `vcs bookmark set`.
+	if err := validBookmarkName(*args.vcsPush.Name); err != nil {
+		return emitVcsUsage(stderr, args, fmt.Errorf("vcs push: --branch/--bookmark %w", err))
 	}
 	remote := "origin"
 	if args.vcsPush.Remote != nil {

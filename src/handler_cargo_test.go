@@ -163,7 +163,7 @@ opt-level = 3
 
 func TestCargoInspect_WorkspacePackageFallback(t *testing.T) {
 	t.Parallel()
-	// DR-0021 (supersedes DR-0002): a workspace-root Cargo.toml has no
+	// DR-0021: a workspace-root Cargo.toml has no
 	// [package] section; its version lives in [workspace.package].version,
 	// which member crates inherit via `version.workspace = true`. The
 	// Cargo.toml rule falls back to [workspace.package].version when

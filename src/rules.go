@@ -115,7 +115,7 @@ var rules = []CandidateRule{
 		VersionPaths: []string{".version"},
 	},
 	{
-		// DR-0021 (supersedes DR-0002): a single Cargo.toml rule covers
+		// DR-0021: a single Cargo.toml rule covers
 		// both single-crate and workspace-root layouts via the TOML
 		// format's OR / first-match-wins VersionPaths (the same mechanism
 		// pyproject.toml uses for [project] → [tool.poetry]).
@@ -128,8 +128,9 @@ var rules = []CandidateRule{
 		//
 		// The matched path is surfaced verbatim in `get` output and
 		// diagnostics (e.g. `[workspace.package].version`), so the user
-		// always sees which version they are bumping. That transparency is
-		// what answers DR-0002's "too implicit" objection without a mode
+		// always sees which version they are bumping. A workspace version
+		// change reaches every member crate, and DR-0021 guards that with
+		// this transparency rather than by rejecting the fallback, a mode
 		// flag (DR-0001) or a separate content-dispatched handler (DR-0005).
 		Name:         "Cargo.toml",
 		Basename:     "Cargo.toml",
@@ -188,10 +189,10 @@ var rules = []CandidateRule{
 		// `<key>CFBundleShortVersionString</key><string>X.Y.Z</string>`
 		// pair. Files that use `$(MARKETING_VERSION)` placeholders
 		// (Xcode 11+ default) extract the placeholder text verbatim,
-		// which then fails ParseVersion further up the pipeline and
-		// the input becomes an `unsupported file:` outcome — that's
-		// the intended cue for users to add `project.pbxproj` to the
-		// invocation, where the real value lives.
+		// which then fails ParseVersion further up the pipeline: the
+		// input is rejected as `invalid version "$(MARKETING_VERSION)"`
+		// (exit 2). The real value lives in `project.pbxproj`, so such
+		// projects pass that file instead.
 		Name:         "Info.plist",
 		Basename:     "Info.plist",
 		Confidence:   3,

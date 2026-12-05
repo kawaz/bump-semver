@@ -187,13 +187,18 @@ func (v *verbosityRaiseValue) String() string   { return "" }
 // shorthand here (pflag would tokenise it as `-q -q` = quiet, not
 // quiet-all); runCobra rewrites the literal `-qq` token to --quiet-all
 // before parsing.
-func addVerbosityFlags(fs *pflag.FlagSet, v *outputVerbosity) {
+//
+// quietUsage / quietAllUsage are the help lines for -q and --quiet-all:
+// what the quiet levels do to stdout differs per command tree (the
+// top-level get keeps its value on stdout; vcs verbs suppress it), so
+// each caller describes its own behaviour.
+func addVerbosityFlags(fs *pflag.FlagSet, v *outputVerbosity, quietUsage, quietAllUsage string) {
 	quiet := &verbosityRaiseValue{slot: v, level: outputQuiet}
-	fs.VarP(quiet, "quiet", "q", "suppress stdout and hints (get keeps its value); repeat (-qq) for --quiet-all behavior")
+	fs.VarP(quiet, "quiet", "q", quietUsage)
 	fs.Lookup("quiet").NoOptDefVal = "x"
 
 	quietAll := &verbosityRaiseValue{slot: v, level: outputQuietAll}
-	fs.Var(quietAll, "quiet-all", "suppress stdout, hints, and errors (get keeps its value; use with caution; also reachable via -qq)")
+	fs.Var(quietAll, "quiet-all", quietAllUsage)
 	fs.Lookup("quiet-all").NoOptDefVal = "x"
 
 	noHint := &verbosityRaiseValue{slot: v, level: outputNoHint}
@@ -378,7 +383,9 @@ func addSharedBumpFlags(cmd *cobra.Command, args *cliArgs) *sharedBumpFlags {
 	f.BoolVar(&args.output.JSON, "json", false, "structured JSON output")
 	f.Var(newOnceString("--vcs", &args.vcsBase.Override), "vcs", "force backend for vcs: inputs (`jj|git|auto`)")
 
-	addVerbosityFlags(f, &args.output.Verbosity)
+	addVerbosityFlags(f, &args.output.Verbosity,
+		"suppress stdout and hints (get keeps its value); repeat (-qq) for --quiet-all behavior",
+		"suppress stdout, hints, and errors (get keeps its value; use with caution; also reachable via -qq)")
 	addGlobFlags(cmd, &args.glob)
 
 	ruleUsages := map[string]string{

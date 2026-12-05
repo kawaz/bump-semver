@@ -74,13 +74,15 @@ Inputs:
   FILE                       path to a supported file (auto-detected by basename)
   VER                        a raw semver string (e.g. 1.2.3, v1.2.3, 1.2.3-rc.1+build.42)
   -                          read VER from stdin (single line, used at most once)
+  glob:PATTERN               every file matching PATTERN, each read as a FILE
+                             (0 matches is skipped; exit 2 when every glob:
+                             input matches nothing)
   vcs:REV[:FILE]             read FILE at <REV> from the VCS (jj or git, auto-detected)
   cmd:CMD                    run CMD via bash -c, take first non-empty stdout line as VER
                              (read-only, strips a leading 'v'; e.g. cmd:mytool --version)
   vcs:latest-tag([REPO])     largest stable SemVer tag (cwd or external repo)
   vcs:latest-release([REPO]) largest stable GitHub Release (gh CLI required)
-                             (= revived in v0.32.0; richer option
-                              set in 'vcs get latest-{tag,release}' subcommands)
+                             (richer option set in 'vcs get latest-{tag,release}')
 
 Options:
   --write                Write the new version back to each FILE input (bump only)
@@ -141,7 +143,8 @@ Not in the table? Define your own rule with --define-rule:
                              path segment against both a child element and an
                              attribute (same value = ok, differing = ambiguous).
   --version-path <DOTPATH>   For json/yaml/toml/xml: where the version field is
-                             (e.g. $.version, plugin.version, deps[0].version).
+                             (e.g. $.version, .plugin.version, .packages[""].version;
+                              xml starts at the root element: project.version).
   --version-regex <PATTERN>  For text: regex with one capture group
                              (exact one match required, 0/2+ matches = error).
   --name-path / --name-regex Optional package-name extraction (symmetric).

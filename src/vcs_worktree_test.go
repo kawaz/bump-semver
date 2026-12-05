@@ -602,6 +602,71 @@ func TestVcs_Sync_Jj_Conflict(t *testing.T) {
 	}
 }
 
+// promote's non-FF hint suggests `vcs sync --onto main@origin`, so the git backend must accept the jj-style remote form and rebase onto origin/main, not the local main (DR-0031).
+func TestVcs_Sync_Git_JjStyleRemoteOnto(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not available")
+	}
+	mainDir, wtDir := setupGitRepoWithWorktree(t, "1.0.0", "wt", "feature/x")
+	// origin/main moves ahead while the local main stays at the base, so only a translated onto reaches the new commit.
+	if err := writeFile(filepath.Join(mainDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, mainDir, "git", "add", "VERSION")
+	runIn(t, mainDir, "git", "commit", "-qm", "advance origin/main")
+	remoteMainSHA := strings.TrimSpace(runInOut(t, mainDir, "git", "rev-parse", "HEAD"))
+	runIn(t, mainDir, "git", "update-ref", "refs/remotes/origin/main", remoteMainSHA)
+	runIn(t, mainDir, "git", "reset", "-q", "--hard", "HEAD~1")
+	if err := writeFile(filepath.Join(wtDir, "NEWFILE"), "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wtDir, "git", "add", "NEWFILE")
+	runIn(t, wtDir, "git", "commit", "-qm", "feature work")
+	withCwd(t, wtDir, func() {
+		if err := (&gitBackend{}).Sync(syncOpts{Onto: "main@origin"}); err != nil {
+			t.Fatalf("Sync(main@origin): %v", err)
+		}
+	})
+	if parent := strings.TrimSpace(runInOut(t, wtDir, "git", "rev-parse", "HEAD~1")); parent != remoteMainSHA {
+		t.Errorf("after Sync: HEAD~1 = %s, want origin/main = %s", parent, remoteMainSHA)
+	}
+}
+
+// The help's own example `vcs sync --onto origin/main` must work on jj too: the git-style remote form resolves as main@origin (DR-0031).
+func TestVcs_Sync_Jj_GitStyleRemoteOnto(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	defaultDir, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	base := jjResolveRev(t, defaultDir, "main")
+	// main@origin moves ahead while the local main stays at the base, so only a translated onto reaches the new commit.
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "commit", "-m", "advance main@origin", "VERSION")
+	remoteMain := jjResolveRev(t, defaultDir, "@-")
+	runIn(t, defaultDir, "git", "update-ref", "refs/remotes/origin/main", remoteMain)
+	runIn(t, defaultDir, "jj", "git", "import")
+	if got := jjResolveRev(t, defaultDir, "main@origin"); got != remoteMain {
+		t.Fatalf("setup: main@origin = %q, want %q", got, remoteMain)
+	}
+	if got := jjResolveRev(t, defaultDir, "main"); got != base {
+		t.Fatalf("setup: local main = %q, want base %q", got, base)
+	}
+	if err := writeFile(filepath.Join(wsDir, "NEWFILE"), "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wsDir, "jj", "commit", "-m", "feature work", "NEWFILE")
+	withCwd(t, wsDir, func() {
+		if err := (&jjBackend{}).Sync(syncOpts{Onto: "origin/main"}); err != nil {
+			t.Fatalf("Sync(origin/main): %v", err)
+		}
+	})
+	if parent := jjResolveRev(t, wsDir, "@--"); parent != remoteMain {
+		t.Errorf("after Sync: @-- = %s, want main@origin = %s", parent, remoteMain)
+	}
+}
+
 // A conflict left in onto's ancestry (resolved by a later commit) is not the workspace's rebase result, so the sync stays clean (exit 0).
 func TestVcs_Sync_Jj_ConflictBelowOnto(t *testing.T) {
 	if !gitAvailable() || !jjAvailable() {

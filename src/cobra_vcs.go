@@ -107,7 +107,9 @@ func addVcsPersistentFlags(cmd *cobra.Command, args *cliArgs) {
 	pf := cmd.PersistentFlags()
 	pf.Var(newOnceString("--vcs", &args.vcsBase.Override), "vcs", "force backend (`jj|git|auto`, default auto)")
 
-	addVerbosityFlags(pf, &args.output.Verbosity)
+	addVerbosityFlags(pf, &args.output.Verbosity,
+		"suppress stdout and hints; repeat (-qq) for --quiet-all behavior",
+		"suppress stdout, hints, and errors (use with caution; also reachable via -qq)")
 }
 
 // --- vcs get ---------------------------------------------------------------
@@ -219,7 +221,7 @@ func newVcsCommitCmd(args *cliArgs, stdout, stderr io.Writer) *cobra.Command {
 	f.BoolVar(&args.vcsCommit.Staged, "staged", false, "commit all staged/dirty changes at once")
 	f.BoolVar(&args.vcsCommit.Amend, "amend", false, "fold the change into the previous commit")
 	f.BoolVarP(&args.vcsCommit.DashA, "all", "a", false, "rejected by design: use --staged")
-	f.BoolVar(&args.vcsCommit.AllowNonexistentPath, "allow-nonexistent-path", false, "silently drop PATH args that don't exist on the filesystem, INCLUDING tracked-but-deleted paths (legacy bump declarative-convergence behaviour; omit the flag to commit deletions of tracked paths normally)")
+	f.BoolVar(&args.vcsCommit.AllowNonexistentPath, "allow-nonexistent-path", false, "silently drop PATH args that don't exist on the filesystem, INCLUDING tracked-but-deleted paths (omit the flag to commit deletions of tracked paths normally)")
 	applyVcsVerbHelp(cmd)
 	return cmd
 }

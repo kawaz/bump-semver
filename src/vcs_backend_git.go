@@ -866,11 +866,15 @@ func (g *gitBackend) BookmarkSet(opts bookmarkSetOpts) error {
 }
 
 // Sync rebases the current branch onto opts.Onto via `git rebase <onto>`.
+// opts.Onto goes through the DR-0031 translateRev, so the jj-style
+// `main@origin` (= the form promote's non-FF hint suggests) resolves as
+// `origin/main`.
 func (g *gitBackend) Sync(opts syncOpts) error {
 	if opts.Onto == "" {
 		return &exitErr{code: exitCodeUsage, msg: "sync: --onto is required"}
 	}
-	stdout, stderr, code, runErr := runBackendCapture("git", "rebase", opts.Onto)
+	onto := translateRev(opts.Onto, vcsGit)
+	stdout, stderr, code, runErr := runBackendCapture("git", "rebase", onto)
 	if runErr != nil {
 		return &exitErr{code: exitCodeVCSExec, msg: runErr.Error()}
 	}

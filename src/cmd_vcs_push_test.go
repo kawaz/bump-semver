@@ -76,6 +76,40 @@ func TestRun_VcsPush_MissingName(t *testing.T) {
 	})
 }
 
+// TestRun_VcsPush_BadName: NAME reaches `git push <remote> <name>:<name>`
+// / `jj git push --bookmark <name>`, so a leading-`-` NAME (option
+// injection) and other malformed refs are a usage error (exit 2) screened
+// before any push, with the bare remote left untouched (DR-0034, same
+// validator as `vcs bookmark set`).
+func TestRun_VcsPush_BadName(t *testing.T) {
+	t.Parallel()
+	if !gitAvailable() {
+		t.Skip("git not installed")
+	}
+	for _, tc := range []struct{ flag, name string }{
+		{"--branch", "-v"},
+		{"--bookmark", "--force"},
+		{"--branch", "has space"},
+		{"--branch", "refs/heads/main"},
+	} {
+		t.Run(tc.flag+"="+tc.name, func(t *testing.T) {
+			t.Parallel()
+			work, bare := setupGitRepoWithRemote(t, nil, "1.0.0")
+			withCwd(t, work, func() {
+				err := run([]string{"vcs", "push", tc.flag + "=" + tc.name},
+					bytes.NewReader(nil), &bytes.Buffer{}, &bytes.Buffer{})
+				var ee *exitErr
+				if !errors.As(err, &ee) || ee.code != exitCodeUsage {
+					t.Errorf("expected exit 2, got: %v", err)
+				}
+			})
+			if refs := strings.TrimSpace(runInOut(t, bare, "git", "for-each-ref")); refs != "" {
+				t.Errorf("bare received refs despite the rejected NAME:\n%s", refs)
+			}
+		})
+	}
+}
+
 // TestRun_VcsPush_BranchAndBookmarkBothSet: setting both --branch and
 // --bookmark on the same invocation is a usage error (they're aliases of
 // one field, double-set rejected).

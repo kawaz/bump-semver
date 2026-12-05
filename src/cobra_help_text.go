@@ -32,6 +32,9 @@ Inputs (multiple, must agree):
   FILE                       supported file (basename auto-detected)
   VER                        raw semver string (e.g. 1.2.3, v1.2.3, 1.2.3-rc.1+build.42)
   -                          read VER from stdin
+  glob:PATTERN               every file matching PATTERN, each read as a FILE
+                             (0 matches is skipped; exit 2 when every glob:
+                             input matches nothing)
   vcs:REV[:FILE]             read FILE at <REV> from jj or git (read-only — see --write)
   cmd:CMD                    run CMD via bash -c, take first non-empty stdout line (read-only)`
 
@@ -69,6 +72,9 @@ Inputs (multiple, must agree):
   FILE                       supported file (basename auto-detected)
   VER                        raw semver string
   -                          read VER from stdin
+  glob:PATTERN               every file matching PATTERN, each read as a FILE
+                             (0 matches is skipped; exit 2 when every glob:
+                             input matches nothing)
   vcs:REV[:FILE]             read FILE at <REV> from jj or git
   cmd:CMD                    run CMD via bash -c, take first non-empty stdout line (read-only)`
 
@@ -105,6 +111,9 @@ Inputs (multiple, must agree):
   FILE                       supported file (basename auto-detected)
   VER                        raw semver string
   -                          read VER from stdin
+  glob:PATTERN               every file matching PATTERN, each read as a FILE
+                             (0 matches is skipped; exit 2 when every glob:
+                             input matches nothing)
   vcs:REV[:FILE]             read FILE at <REV> from jj or git
                              (when FILE is omitted, expands across all
                              sibling FILE paths — see Examples)
@@ -144,7 +153,7 @@ Usage:
   bump-semver compare <OP> <BASE> <OTHER...>
 
 BASE (the first input) is the reference; every OTHER is compared as
-"BASE OP OTHER". The legacy two-input form is the N=1 case. Each
+"BASE OP OTHER". The two-input form is the N=1 case. Each
 OTHER is evaluated independently — failures are listed on stderr
 without short-circuit, so a single invocation surfaces every failing
 relation.
@@ -174,6 +183,9 @@ Inputs (BASE plus one or more OTHERS):
   FILE                       supported file (basename auto-detected)
   VER                        raw semver string
   -                          read VER from stdin
+  glob:PATTERN               every file matching PATTERN, each read as a FILE
+                             (0 matches is skipped; exit 2 when every glob:
+                             input matches nothing)
   vcs:REV[:FILE]             read FILE at <REV> from jj or git
   cmd:CMD                    run CMD via bash -c, take first non-empty stdout line as VER
   vcs:latest-tag([REPO])     largest stable SemVer tag (cwd or external repo)
@@ -380,11 +392,11 @@ Modes:
                 All paths are forwarded to the VCS as-is: deleted tracked
                 files are committed as deletions, and truly unknown paths
                 cause a VCS error. No actual change → exit 0, no commit
-                (idempotent). Pass --allow-nonexistent-path to restore the
-                legacy behaviour of silently dropping missing paths — this
-                drops BOTH truly unknown paths AND tracked-but-deleted paths,
-                so omit the flag when you want a mv-origin's deletion (or any
-                deleted tracked file) committed as a removal.
+                (idempotent). Pass --allow-nonexistent-path to silently
+                drop missing paths instead — this drops BOTH truly unknown
+                paths AND tracked-but-deleted paths, so omit the flag when
+                you want a mv-origin's deletion (or any deleted tracked
+                file) committed as a removal.
   --staged      Commit all staged/dirty changes at once.
                   git: commits the index (anything previously 'git add'-ed).
                   jj:  commits the entire @ snapshot (jj auto-stages).
@@ -456,8 +468,9 @@ Notes:
     with git/jj's own stderr passed through verbatim.`
 
 const vcsPushExitCodes = `  0   success (push completed, or idempotent up-to-date)
-  2   usage error (--branch/--bookmark missing or specified twice,
-                   --force passed, positional args supplied, unknown flag)
+  2   usage error (--branch/--bookmark missing, bad shape or specified
+                   twice, --force passed, positional args supplied,
+                   unknown flag)
   3   VCS subprocess error (unknown remote, network failure, not a repo,
                             jj git export failure, auto-advance refused)
   5   non-fast-forward rejection — read git/jj's stderr for details`
@@ -558,8 +571,11 @@ FROM that produced it. Exit 1 = stale or missing-mandatory derived.
   FROM   Literal path or 'glob:<pat>'.
   TO     Each may use:  $N / ${N}    capture from FROM ($0 = full match)
                         {a,b,c}      MANDATORY expansion (every option must exist)
-                        *, **, []    OPTIONAL fs discovery (no match = silent skip)
-                        'glob:<pat>' 2-stage TO discovery (escape-aware)
+                        'glob:<pat>' 2-stage TO discovery (escape-aware): its
+                                     *, **, [] are OPTIONAL fs discovery
+                                     (no match = silent skip)
+         Without 'glob:', *, ** and [] in TO are literal path characters
+         (a missing literal TO fails with exit 1).
   --     Pair separator. Single pair: optional. N≥2 pairs: required.
 
 Options (this verb parses its own tokens; flags are documented here):
@@ -619,6 +635,8 @@ so the side effect is predictable.
 Notes:
   - git: 'git rebase <onto>' on the current branch.
   - jj:  'jj rebase -d <onto>' against the entire workspace.
+  - Cross-backend forms ('origin/main' ↔ 'main@origin') are translated
+    automatically (DR-0031).
   - Conflicts are propagated as exit 3; the user resolves them via the
     underlying tool's conflict workflow.`
 

@@ -55,3 +55,7 @@ DR-0038 で land した `vcs sync --onto REF` の動作確認は v0.40.0 のテ�
 - [ ] 実機マトリクス検証 (git backend × 5 ケース)
 - [ ] 結果を docs/findings/ に記録
 - [ ] 問題ケースがあれば test 追加 + 修正
+
+## 結果 (2026-12-05)
+
+[docs/findings/2026-12-05-vcs-sync-matrix.md](../findings/2026-12-05-vcs-sync-matrix.md) に記録した。10 マス中 9 マスは仕様どおりで、テストに固定した。jj で conflict が起きた時だけ exit 0 を返す (約束は exit 3) ので、直している。直してテストを足したら close する。

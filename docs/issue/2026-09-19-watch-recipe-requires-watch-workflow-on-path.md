@@ -3,17 +3,6 @@ title: just watch recipe が watch-workflow.sh を PATH 前提で呼んでいる
 status: open
 category: bug
 created: 2026-09-19T18:36:31+09:00
-last_read:
-open_entered: 2026-09-19T18:36:31+09:00
-wip_entered:
-blocked_entered:
-pending_entered:
-discarded_entered:
-resolved_entered:
-discard_reason:
-pending_reason:
-close_reason:
-blocked_by:
 origin: sandbox-jev
 ---
 

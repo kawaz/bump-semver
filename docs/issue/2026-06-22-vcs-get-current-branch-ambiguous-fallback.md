@@ -3,17 +3,6 @@ title: vcs get current-branch ambiguous の subshell 罠を library 側で吸収
 status: open
 category: request
 created: 2026-06-22T22:06:01+09:00
-last_read: 2026-06-29T16:28:35+09:00
-open_entered: 2026-06-22T22:06:01+09:00
-wip_entered:
-blocked_entered:
-pending_entered:
-discarded_entered:
-resolved_entered:
-discard_reason:
-pending_reason:
-close_reason:
-blocked_by:
 origin: 自リポ TODO
 ---
 

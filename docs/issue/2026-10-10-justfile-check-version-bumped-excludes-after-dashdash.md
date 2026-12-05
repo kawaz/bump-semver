@@ -3,17 +3,6 @@ title: justfile の _check-version-bumped で --excludes が -- の後ろにあ�
 status: open
 category: bug
 created: 2026-10-10T01:13:53+09:00
-last_read:
-open_entered: 2026-10-10T01:13:53+09:00
-wip_entered:
-blocked_entered:
-pending_entered:
-discarded_entered:
-resolved_entered:
-discard_reason:
-pending_reason:
-close_reason:
-blocked_by:
 origin: 自リポ TODO
 ---
 

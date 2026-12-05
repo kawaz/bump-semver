@@ -3,17 +3,6 @@ title: bump-semver get が「ファイル無し」と「引数エラー」を同
 status: open
 category: request
 created: 2026-09-24T14:25:57+09:00
-last_read:
-open_entered: 2026-09-24T14:25:57+09:00
-wip_entered:
-blocked_entered:
-pending_entered:
-discarded_entered:
-resolved_entered:
-discard_reason:
-pending_reason:
-close_reason:
-blocked_by:
 origin: kawaz/passkey (利用側プロジェクト)
 ---
 

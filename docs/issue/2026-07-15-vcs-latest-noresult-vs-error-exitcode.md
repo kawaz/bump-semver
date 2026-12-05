@@ -3,17 +3,6 @@ title: vcs get latest-release / latest-tag で「該当なし」と subprocess �
 status: open
 category: request
 created: 2026-07-15T11:52:26+09:00
-last_read:
-open_entered: 2026-07-15T11:52:26+09:00
-wip_entered:
-blocked_entered:
-pending_entered:
-discarded_entered:
-resolved_entered:
-discard_reason:
-pending_reason:
-close_reason:
-blocked_by:
 origin: kuu (依頼元プロジェクト)
 ---
 

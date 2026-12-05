@@ -3,17 +3,6 @@ title: check-on-default-branch の gate false 時に hint が出ない
 status: open
 category: bug
 created: 2026-07-28T22:13:43+09:00
-last_read:
-open_entered: 2026-07-28T22:13:43+09:00
-wip_entered:
-blocked_entered:
-pending_entered:
-discarded_entered:
-resolved_entered:
-discard_reason:
-pending_reason:
-close_reason:
-blocked_by:
 origin: 依頼元プロジェクト (claude-rules-personal からの越境起票)
 ---
 

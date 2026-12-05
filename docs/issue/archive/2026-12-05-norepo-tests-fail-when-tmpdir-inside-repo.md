@@ -1,10 +1,10 @@
 ---
 title: TMPDIR がリポの中を向いていると「リポの外」を前提にしたテスト 5 件が落ちる
 status: resolved
-close_reason: implemented
 category: bug
 created: 2026-12-05T22:30:00+09:00
 origin: 自リポ TODO
+close_reason: implemented
 ---
 
 # TMPDIR がリポの中を向いていると「リポの外」を前提にしたテスト 5 件が落ちる

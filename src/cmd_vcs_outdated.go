@@ -277,7 +277,7 @@ func derivedRowsFor(b vcsBackend, gOpts globOpts, sourcePath string, sourceTS in
 		// `substituteBody` runs the spec §3.4.2 escape policy via the
 		// explicit `escapeGlob` argument (= true only when TO is `glob:`),
 		// so the value-side meta never re-globs. No path.Clean here for
-		// the glob: branch — `expandGlob` does its own normalization.
+		// the glob: branch — `expandGlobNoFollow` does its own normalization.
 		// The literal branch applies path.Clean ourselves (= preserves
 		// the blocker #1 leading-slash fix).
 		cand, serr := substituteBody(branch, captures, toIsGlob)
@@ -307,8 +307,9 @@ func derivedRowsFor(b vcsBackend, gOpts globOpts, sourcePath string, sourceTS in
 		}
 		// `glob:` TO: optional fs discovery. Wildcards in the TEMPLATE
 		// drive the walk; the captured values have been escape-wrapped
-		// so they remain literal in the 2nd-stage walk.
-		matches, gerr := expandGlob(cand, gOpts, defaultHomeFn)
+		// so they remain literal in the 2nd-stage walk. Same no-follow
+		// walk as the FROM side (spec §15.6 followSymlinks=false).
+		matches, gerr := expandGlobNoFollow(cand, gOpts, defaultHomeFn)
 		if gerr != nil {
 			return nil, fmt.Errorf("TO %q: glob expansion of %q: %w", toPattern, cand, gerr)
 		}

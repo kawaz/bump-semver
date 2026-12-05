@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -1587,6 +1588,181 @@ func TestSplitOutdatedPairs_Cases(t *testing.T) {
 					t.Errorf("pair %d: To = %v, want %v", i, got[i].To, c.want[i].To)
 				}
 			}
+		})
+	}
+}
+
+// setupOutdatedSymlinkRepo builds a repo whose glob walk would leave the
+// repo or loop if `vcs outdated` followed symlinked directories (spec
+// v0.1.0 §15.6 followSymlinks=false, DR-0028). backend is "git" or "jj"
+// (jj is colocated on top of the git repo).
+//
+//	README.md, README-ja.md, .gitignore ("/ign/")  committed together → fresh pair
+//	ign/Y-ja.md        real file in a git-ignored directory
+//	ign/out  -> <ext>  symlink in the ignored directory, pointing outside the repo
+//	docs/out -> <ext>  symlink in a non-ignored directory, pointing outside the repo
+//	loop     -> .      symlink back to the repo root
+//	<ext>/X-ja.md      outside the repo; reachable only through ign/out / docs/out
+func setupOutdatedSymlinkRepo(t *testing.T, backend string) string {
+	t.Helper()
+	dir := t.TempDir()
+	ext := t.TempDir()
+	runIn(t, dir, "git", "init", "-q", "-b", "main")
+	runIn(t, dir, "git", "config", "user.name", "T")
+	runIn(t, dir, "git", "config", "user.email", "t@e.com")
+	runIn(t, dir, "git", "config", "commit.gpgsign", "false")
+	mk := func(full, content string) {
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, rel string) {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, full); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(filepath.Join(dir, "README.md"), "en")
+	mk(filepath.Join(dir, "README-ja.md"), "ja")
+	mk(filepath.Join(dir, ".gitignore"), "/ign/\n")
+	runIn(t, dir, "git", "add", "README.md", "README-ja.md", ".gitignore")
+	runIn(t, dir, "git", "commit", "-qm", "init")
+	mk(filepath.Join(dir, "ign", "Y-ja.md"), "y")
+	mk(filepath.Join(ext, "X-ja.md"), "x")
+	link(ext, filepath.Join("ign", "out"))
+	link(ext, filepath.Join("docs", "out"))
+	link(".", "loop")
+	if backend == "jj" {
+		runIn(t, dir, "jj", "git", "init", "--git-repo", ".git")
+		if err := writeFile(filepath.Join(dir, ".jj/repo/config.toml"),
+			"[signing]\nbehavior = \"drop\"\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// FROM-side walk: symlinked directories (inside or outside a git-ignored
+// directory, pointing out of the repo or back to its root) are not walked,
+// and a real file in a git-ignored directory is not a source. Only
+// README-ja.md is a source, and it is fresh → exit 0. If the walk followed
+// symlinks, docs/out/X-ja.md and loop/README-ja.md would become sources
+// whose derived files are missing / untracked → exit 1.
+func TestRun_VcsOutdated_SymlinkedDirsNotFollowed(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation needs extra privileges on windows")
+	}
+	for _, backend := range []string{"git", "jj"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Parallel()
+			if !gitAvailable() || (backend == "jj" && !jjAvailable()) {
+				t.Skip("git (+jj) required")
+			}
+			dir := setupOutdatedSymlinkRepo(t, backend)
+			withCwd(t, dir, func() {
+				var so, se bytes.Buffer
+				err := run([]string{"vcs", "outdated", "--vcs", backend,
+					"glob:**/*-ja.md", "$1/$2.md"}, bytes.NewReader(nil), &so, &se)
+				if err != nil {
+					t.Fatalf("want exit 0, got %v (stderr=%s)", err, se.String())
+				}
+				var eo, ee bytes.Buffer
+				if err := run([]string{"vcs", "outdated", "--vcs", backend, "--explain",
+					"glob:**/*-ja.md", "$1/$2.md"}, bytes.NewReader(nil), &eo, &ee); err != nil {
+					t.Fatalf("--explain: %v (stderr=%s)", err, ee.String())
+				}
+				out := eo.String()
+				if !strings.Contains(out, "README-ja.md") {
+					t.Errorf("README-ja.md should be a source:\n%s", out)
+				}
+				for _, leak := range []string{"X-ja.md", "Y-ja.md", "loop"} {
+					if strings.Contains(out, leak) {
+						t.Errorf("%q must not be a source:\n%s", leak, out)
+					}
+				}
+			})
+		})
+	}
+}
+
+// `--glob-gitignored=false` walks into the ignored directory: its real file
+// becomes a source, but the symlink inside it is still not followed.
+func TestRun_VcsOutdated_SymlinkInIgnoredDirNotFollowedWhenWalked(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation needs extra privileges on windows")
+	}
+	for _, backend := range []string{"git", "jj"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Parallel()
+			if !gitAvailable() || (backend == "jj" && !jjAvailable()) {
+				t.Skip("git (+jj) required")
+			}
+			dir := setupOutdatedSymlinkRepo(t, backend)
+			withCwd(t, dir, func() {
+				var so, se bytes.Buffer
+				if err := run([]string{"vcs", "outdated", "--vcs", backend, "--explain",
+					"--glob-gitignored=false",
+					"glob:**/*-ja.md", "$1/$2.md"}, bytes.NewReader(nil), &so, &se); err != nil {
+					t.Fatalf("--explain: %v (stderr=%s)", err, se.String())
+				}
+				out := so.String()
+				if !strings.Contains(out, filepath.Join("ign", "Y-ja.md")) {
+					t.Errorf("ign/Y-ja.md should be a source with --glob-gitignored=false:\n%s", out)
+				}
+				for _, leak := range []string{"X-ja.md", "loop"} {
+					if strings.Contains(out, leak) {
+						t.Errorf("%q must not be a source:\n%s", leak, out)
+					}
+				}
+			})
+		})
+	}
+}
+
+// TO-side `glob:` walk (spec §3.4 optional discovery) uses the same
+// no-follow walk: only README-ja.md is a derived file, and it is fresh.
+func TestRun_VcsOutdated_ToGlobSymlinkedDirsNotFollowed(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation needs extra privileges on windows")
+	}
+	for _, backend := range []string{"git", "jj"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Parallel()
+			if !gitAvailable() || (backend == "jj" && !jjAvailable()) {
+				t.Skip("git (+jj) required")
+			}
+			dir := setupOutdatedSymlinkRepo(t, backend)
+			withCwd(t, dir, func() {
+				var so, se bytes.Buffer
+				err := run([]string{"vcs", "outdated", "--vcs", backend,
+					"README.md", "glob:**/*-ja.md"}, bytes.NewReader(nil), &so, &se)
+				if err != nil {
+					t.Fatalf("want exit 0, got %v (stderr=%s)", err, se.String())
+				}
+				var eo, ee bytes.Buffer
+				if err := run([]string{"vcs", "outdated", "--vcs", backend, "--explain",
+					"README.md", "glob:**/*-ja.md"}, bytes.NewReader(nil), &eo, &ee); err != nil {
+					t.Fatalf("--explain: %v (stderr=%s)", err, ee.String())
+				}
+				out := eo.String()
+				if !strings.Contains(out, "README-ja.md") {
+					t.Errorf("README-ja.md should be a derived file:\n%s", out)
+				}
+				for _, leak := range []string{"X-ja.md", "Y-ja.md", "loop"} {
+					if strings.Contains(out, leak) {
+						t.Errorf("%q must not be a derived file:\n%s", leak, out)
+					}
+				}
+			})
 		})
 	}
 }

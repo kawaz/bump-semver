@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -422,4 +423,55 @@ func TestParseArgs_GlobFlags(t *testing.T) {
 			c.check(t, got)
 		}
 	}
+}
+
+// TestExpandGlobNoFollow_Symlinks pins the followSymlinks=false walk used by
+// `vcs outdated` (glob-backref spec v0.1.0 §15.6, DR-0028): `**` does not
+// descend into a symlinked directory (loop or not), a symlink entry matched
+// by a wildcard is kept when it resolves to a file or dangles, and dropped
+// when it resolves to a directory (glob: stays a file selector).
+func TestExpandGlobNoFollow_Symlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation needs extra privileges on windows")
+	}
+	dir := t.TempDir()
+	ext := t.TempDir()
+	for _, f := range []string{filepath.Join(dir, "real", "a.ts"), filepath.Join(ext, "e.ts")} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for target, rel := range map[string]string{
+		"real":      "linkdir",     // symlink → directory inside the tree
+		ext:         "outdir",      // symlink → directory outside the tree
+		".":         "loop",        // symlink → tree root (loop)
+		"real/a.ts": "linkfile.ts", // symlink → file
+		"nowhere":   "dangling.ts", // dangling symlink
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withCwd(t, dir, func() {
+		cases := []struct {
+			pat  string
+			want []string
+		}{
+			{"**/*.ts", []string{"dangling.ts", "linkfile.ts", filepath.Join("real", "a.ts")}},
+			{"*", []string{"dangling.ts", "linkfile.ts"}},
+		}
+		for _, c := range cases {
+			got, err := expandGlobNoFollow(c.pat, globOpts{}, defaultHomeFn)
+			if err != nil {
+				t.Errorf("expandGlobNoFollow(%q): err: %v", c.pat, err)
+				continue
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("expandGlobNoFollow(%q) = %v, want %v", c.pat, got, c.want)
+			}
+		}
+	})
 }

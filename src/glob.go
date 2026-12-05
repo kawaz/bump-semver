@@ -99,7 +99,30 @@ func expandTilde(pat string, homeFn func() (string, error)) (string, error) {
 // Returned paths are filesystem-style (use the OS separator) and are NOT
 // canonicalized — kawaz callers want the same string the user could have
 // typed (so `glob:src/**/*.ts` → `src/a.ts`, not `/abs/.../src/a.ts`).
+//
+// The walk descends into symlinked directories. DR-0024 does not decide
+// symlink handling for the verb-shared `glob:` input; `vcs outdated` walks
+// through expandGlobNoFollow instead (DR-0028).
 func expandGlob(pat string, opts globOpts, homeFn func() (string, error)) ([]string, error) {
+	return walkGlob(pat, opts, true, homeFn)
+}
+
+// expandGlobNoFollow is expandGlob with followSymlinks=false (glob-backref
+// spec v0.1.0 §15.3 / §15.6, DR-0028): the walk never descends into a
+// symlinked directory, so a symlink pointing back into the tree (loop) or
+// out of it (e.g. to `/`) cannot make the walk loop or escape.
+//
+// A symlink entry reached by a wildcard is still classified by its target
+// for the files-only rule, as in expandGlob: symlink → file is a match,
+// symlink → directory is not, dangling symlink is a match. Symlinks in the
+// literal part of the pattern before the first meta (`link/**`) are
+// resolved by the OS and therefore followed (doublestar WithNoFollow).
+func expandGlobNoFollow(pat string, opts globOpts, homeFn func() (string, error)) ([]string, error) {
+	return walkGlob(pat, opts, false, homeFn)
+}
+
+// walkGlob is the shared body of expandGlob / expandGlobNoFollow.
+func walkGlob(pat string, opts globOpts, followSymlinks bool, homeFn func() (string, error)) ([]string, error) {
 	if pat == "" {
 		return nil, fmt.Errorf("glob: pattern is empty")
 	}
@@ -115,6 +138,9 @@ func expandGlob(pat string, opts globOpts, homeFn func() (string, error)) ([]str
 		dsOpts = append(dsOpts, doublestar.WithCaseInsensitive())
 	}
 	dsOpts = append(dsOpts, doublestar.WithFilesOnly())
+	if !followSymlinks {
+		dsOpts = append(dsOpts, doublestar.WithNoFollow())
+	}
 
 	// FilepathGlob handles absolute and relative patterns by splitting at
 	// the first meta into base + relative pattern, then calling Glob on
@@ -125,12 +151,33 @@ func expandGlob(pat string, opts globOpts, homeFn func() (string, error)) ([]str
 	if err != nil {
 		return nil, fmt.Errorf("glob:%s: %w", pat, err)
 	}
+	if !followSymlinks {
+		// WithFilesOnly + WithNoFollow lets symlinks to directories through
+		// as matches (doublestar does not stat them). Drop them so glob:
+		// stays a file selector, matching the follow-mode result.
+		matches = dropSymlinkedDirs(matches)
+	}
 	if opts.GitignoredRespect() {
 		matches = filterGitignored(matches, expanded)
 	}
 	// Deterministic order — stabilizes diff/compare output and tests.
 	sort.Strings(matches)
 	return uniqueStrings(matches), nil
+}
+
+// dropSymlinkedDirs removes matches that are symlinks resolving to a
+// directory. Regular files, symlinks to files and dangling symlinks stay.
+func dropSymlinkedDirs(matches []string) []string {
+	out := matches[:0]
+	for _, m := range matches {
+		if li, err := os.Lstat(m); err == nil && li.Mode()&os.ModeSymlink != 0 {
+			if si, err := os.Stat(m); err == nil && si.IsDir() {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // filterGitignored drops entries from matches that match the .gitignore file

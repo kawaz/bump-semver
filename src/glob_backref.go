@@ -516,7 +516,8 @@ type Match struct {
 // body (= `glob:` prefix already stripped by caller). `root` selects the
 // fs walk base: `""` / `"."` = cwd-relative.
 //
-// fs walk delegates to `expandGlob` (DR-0024) so `--glob-dotfile` /
+// fs walk delegates to `expandGlobNoFollow` (= the DR-0024 walk with
+// spec §15.6 followSymlinks=false) so `--glob-dotfile` /
 // `--glob-gitignored` / `--glob-ignorecase` semantics stay uniform across
 // the codebase (= no parallel doublestar option mapping).
 func MatchCollect(pattern, root string, opts globOpts, homeFn func() (string, error)) ([]Match, error) {
@@ -586,14 +587,15 @@ func MatchCollect(pattern, root string, opts globOpts, homeFn func() (string, er
 }
 
 // walkOne runs the fs walk for one concrete (brace-free) pattern.
-// Delegates to expandGlob (DR-0024) so dotfile / gitignored / ignorecase
-// flags are uniformly respected.
+// Delegates to expandGlobNoFollow so dotfile / gitignored / ignorecase
+// flags are uniformly respected (DR-0024) and symlinked directories are
+// not followed (spec §15.6 followSymlinks=false, DR-0028).
 func walkOne(pattern, root string, opts globOpts, homeFn func() (string, error)) ([]string, error) {
 	full := pattern
 	if root != "" && root != "." {
 		full = filepath.Join(root, pattern)
 	}
-	matches, err := expandGlob(full, opts, homeFn)
+	matches, err := expandGlobNoFollow(full, opts, homeFn)
 	if err != nil {
 		return nil, err
 	}

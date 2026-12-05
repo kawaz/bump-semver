@@ -38,7 +38,7 @@ lint-just:
 # lint-go + lint-just
 lint: lint-go lint-just
 
-# go test (ARGS default to ./..., override e.g. `just test ./src/handler_cargo`)
+# go test (ARGS default to ./..., override e.g. `just test ./src -run Cargo`)
 test *ARGS='./...': lint
     go test "$@"
 

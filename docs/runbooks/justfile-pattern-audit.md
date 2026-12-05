@@ -1,6 +1,6 @@
 # Runbook: justfile pattern audit
 
-bump-semver は `docs-structure` rule で justfile の canonical owner と定められている。他リポ (kawaz/*) の justfile に古い pattern が残存しているか、逆に他リポ固有の良 pattern が canonical に未取り込みでないかを定期的にチェックする手順。
+bump-semver の justfile は kawaz リポの justfile の基準実装 (canonical) で、構造の変更はまずここで入れて他リポが追従する (claude-rules-personal の reference `docs-authoring/docs-layout` の「参考実装」節、`justfile/recipes`)。他リポ (kawaz/*) の justfile に古い pattern が残存しているか、逆に他リポ固有の良 pattern が canonical に未取り込みでないかを定期的にチェックする手順。
 
 ## 適用ケース
 
@@ -24,11 +24,11 @@ bump-semver の justfile (= 本リポ) と各 project の justfile を読み比�
 - **旧 hint format / 旧 task 名 / 廃止コマンド** の残存
   - 例: `bump-semver vcs tag latest` (= DR-0032 で `vcs get latest-tag` に移動)
   - 例: `bump-semver vcs is jj && jj log ... || git rev-parse main` (= `vcs get commit-id --rev main` に簡略化可能)
-  - 例: `@echo` の release hint が `--on-success` 形式に未移行
+  - 例: push 後の watch を `@echo "[hint] ..."` で促しており、`ccmsg notify --self` + `just watch` (`watch-workflow.sh ... --on-success release.yml 'just on-success-release'`) の形に未移行 (reference `justfile/push-watch`)
 - **廃止された justfile recipe pattern**
 - **その project だけにある独自 pattern**
   - 良ければ canonical へ吸い上げ候補
-  - 例: 今日の `--on-success release.yml 'just on-success-release'` フローは bump-semver 1 リポから出発し、他リポへ展開する patten
+  - 取り込む pattern は bump-semver で先に入れてから他リポへ広げる (例: `watch` recipe の `--on-success release.yml 'just on-success-release'`)
 
 ### 3. アクション
 
@@ -46,5 +46,5 @@ bump-semver の justfile (= 本リポ) と各 project の justfile を読み比�
 
 ## 関連
 
-- `docs-structure` skill — justfile の canonical 方針
-- `release-flow-awareness.md` rule — release flow と justfile の関連
+- claude-rules-personal の reference `docs-authoring/docs-layout` — bump-semver の justfile を基準実装とする方針 (「参考実装」節)
+- claude-rules-personal の reference `justfile/` (`recipes` / `release-pipeline` / `push-watch`) — 標準 recipe と push gate、release flow、push 後の watch

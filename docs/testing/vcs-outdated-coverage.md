@@ -1,18 +1,12 @@
-# `vcs outdated` Test Coverage Matrix (v0.31.0)
+# `vcs outdated` Test Coverage Matrix
 
-> Status: living document. Source-of-truth for the decision-table cells that
-> the test suite pins. Each cell maps to a test function name; uncovered
-> cells are scoped-out with an explicit reason.
+> Status: living document. Source-of-truth for the decision-table cells that the test suite pins. Each cell maps to a test function name; uncovered cells are scoped-out with an explicit reason.
 >
-> Scope: v0.31.0 release artifact = `src/glob_backref.go`,
-> `src/glob_backref_test.go`, `src/cmd_vcs_outdated.go`,
-> `src/cmd_vcs_outdated_test.go`. See spec `docs/specs/glob-backref-v0.1.0.md`
-> and DR-0028.
+> Scope: `src/glob_backref.go` / `src/glob_backref_test.go`, `src/cmd_vcs_outdated.go` / `src/cmd_vcs_outdated_test.go`, and the no-follow walk in `src/glob.go` / `src/glob_test.go`. See spec `docs/specs/glob-backref-v0.1.0.md` and DR-0028.
 
 ## 1. Axes
 
-The decision table is the product of these axes. Not every cartesian cell is
-meaningful — see §3 for the cells we *intentionally* skip.
+The decision table is the product of these axes. Not every cartesian cell is meaningful — see §3 for the cells we *intentionally* skip.
 
 ### FROM axis (pattern shape)
 
@@ -49,7 +43,7 @@ meaningful — see §3 for the cells we *intentionally* skip.
 | `t-${N}` | `${1}` braced backref |
 | `t-${10}` | `${10}` 2-digit braced backref |
 | `t-$10!` | bare `$10` (= ambiguous, MVP reject) |
-| `t-${name}` | `${abc}` named (= v0.2 reject) |
+| `t-${name}` | `${abc}` named (= reject; spec v0.2 candidate) |
 | `t-${}` | empty `${}` (= reject) |
 | `t-$trail` | trailing `$` (= reject) |
 | `t-{}` | TO with `{}` brace (mandatory expansion) |
@@ -66,7 +60,7 @@ meaningful — see §3 for the cells we *intentionally* skip.
 | `--strict --explain` | on | yes (explain wins; characterization) |
 | `--glob-dotfile=true/false` | both | dotfile branch covered |
 | `--glob-gitignored=true/false` | both | covered |
-| `--glob-ignorecase` | on/off | both covered (K21 pins on-case-different match after v0.31.1 fix) |
+| `--glob-ignorecase` | on/off | both covered (K21 pins the on-case-different match) |
 | `--vcs git` / `--vcs jj` / auto | three | git + jj covered; auto inherits |
 
 ### Pair-shape axis
@@ -117,10 +111,10 @@ meaningful — see §3 for the cells we *intentionally* skip.
 Cell legend:
 
 - *test name*: pins the cell
-- *(library)*: pinned at `glob_backref_test.go`
+- *(library)*: pinned at `glob_backref_test.go` (or `glob_test.go` where noted)
 - *(cmd)*: pinned at `cmd_vcs_outdated_test.go`
 
-### 2.1 Existing pre-v0.31.0 cells
+### 2.1 Core scenarios
 
 | Cell | Description | Test |
 |---|---|---|
@@ -158,7 +152,7 @@ Cell legend:
 | C32 | pair splitter cases | `TestSplitOutdatedPairs_Cases` |
 | C33 | T1 all fresh (= exit 0) | `TestRun_VcsOutdated_T1_AllFresh` |
 
-### 2.2 New v0.31.0+ cells (added this change)
+### 2.2 Edge cases
 
 Library-level (= `glob_backref_test.go`):
 
@@ -189,6 +183,9 @@ Library-level (= `glob_backref_test.go`):
 | L23 | ExpandPairs: empty alt branch on TO | `TestExpandPairs_EmptyBranchOnTo` |
 | L24 | `$0` under `glob:` escape | `TestSubstitute_Dollar0UnderGlobEscape` |
 | L25 | unselected brace branch backref = "" (§4.2) | `TestMatchCollect_UnselectedBranchBackrefEmpty` |
+| L26 | `IgnoreCase=true`: capture regex is case-insensitive like the walk (case-different path matches, no grammar-drift panic) | `TestGlobBackref_T9b_CaseInsensitiveCaptureRegex` |
+| L27 | `IgnoreCase` unset: case-different path is not walked (0 matches, no panic) | `TestGlobBackref_T9c_CaseSensitiveDefault` |
+| L28 | no-follow walk (`followSymlinks=false`, spec §15.6): `**` does not descend into a symlinked directory; a wildcard-matched symlink is kept when it resolves to a file or dangles, dropped when it resolves to a directory | `TestExpandGlobNoFollow_Symlinks` (`glob_test.go`) |
 
 Cmd-level (= `cmd_vcs_outdated_test.go`):
 
@@ -200,7 +197,7 @@ Cmd-level (= `cmd_vcs_outdated_test.go`):
 | K4 | `--strict` short-circuits: lit-miss in pair 2 silences stale row of pair 1 *(characterization, OQ-21)* | `TestRun_VcsOutdated_StrictShortCircuitsStaleRow` |
 | K5 | FROM `glob:` empty body → exit 2 (pattern err) | `TestRun_VcsOutdated_GlobEmptyBodyRejected` |
 | K6 | TO `glob:` empty body → exit 2 | `TestRun_VcsOutdated_ToGlobEmptyBodyRejected` |
-| K7 | empty TO string → quietly "fresh" against cwd dir *(silent-green gap, OQ-22; openConcern)* | `TestRun_VcsOutdated_EmptyToCharacterization` |
+| K7 | empty TO string → quietly "fresh" against cwd dir *(silent-green gap, OQ-22; open concern)* | `TestRun_VcsOutdated_EmptyToCharacterization` |
 | K8 | trailing `--` (= empty trailing group ignored, normal exit semantics) | `TestRun_VcsOutdated_TrailingPairSeparator` |
 | K9 | leading `--` (= same as no leading sep) | `TestRun_VcsOutdated_LeadingPairSeparator` |
 | K10 | only `--` → usage exit 2 | `TestRun_VcsOutdated_OnlyPairSeparator` |
@@ -214,19 +211,23 @@ Cmd-level (= `cmd_vcs_outdated_test.go`):
 | K18 | glob FROM 0-match (= NOT literal) → exit 0 even with `--strict` | `TestRun_VcsOutdated_StrictGlobZeroMatchExit0` |
 | K19 | `$0` in TO yields source path (= guaranteed self-exclude) | `TestRun_VcsOutdated_Dollar0InToExcluded` |
 | K20 | `--glob-dotfile=true` reaches sources under dotdir | `TestRun_VcsOutdated_GlobDotfileFlag` |
-| K21 | `--glob-ignorecase` + case-different path → matches normally (v0.31.1 fix; was OQ-25 panic) | `TestRun_VcsOutdated_GlobIgnorecaseFlag` |
+| K21 | `--glob-ignorecase` + case-different path → matches normally and surfaces in `--explain` output | `TestRun_VcsOutdated_GlobIgnorecaseFlag` |
 | K22 | `--explain` empty result (no FROM matches) → exit 0 with empty stdout | `TestRun_VcsOutdated_ExplainNoMatches` |
 | K23 | `$N` out-of-range in TO → empty literal (= reaches `path.Clean`) | `TestRun_VcsOutdated_OutOfRangeBackrefCleaned` |
 | K24 | `$10` in TO (ambiguous) → exit 2 | `TestRun_VcsOutdated_AmbiguousDollar10InTo` |
 | K25 | `${abc}` in TO → exit 2 | `TestRun_VcsOutdated_NamedRefInTo` |
 | K26 | mandatory `{,}` brace TO with one alt missing → exit 1 *(matches existing C24 but pinned with empty alt)* | `TestRun_VcsOutdated_EmptyAltBraceTOMissingExit1` |
+| K27 | derived ts == source ts (same second) → fresh, exit 0 (staleness is `derived ts < source ts`) | `TestRun_VcsOutdated_SameSecondIsFresh` |
+| K28 | FROM walk does not follow symlinked directories (inside or outside a git-ignored dir, pointing out of the repo or back to its root); a real file in a git-ignored dir is not a source (git + jj) | `TestRun_VcsOutdated_SymlinkedDirsNotFollowed` |
+| K29 | `--glob-gitignored=false` walks into the ignored dir: its real file becomes a source, but the symlink inside it is still not followed (git + jj) | `TestRun_VcsOutdated_SymlinkInIgnoredDirNotFollowedWhenWalked` |
+| K30 | TO-side `glob:` walk uses the same no-follow walk (git + jj) | `TestRun_VcsOutdated_ToGlobSymlinkedDirsNotFollowed` |
 
 ## 3. Scope-out (= cells deliberately not pinned)
 
 | Skipped cell | Reason |
 |---|---|
 | `g*` + `*` 0-char match | Grammar-drift panic by design (§2.2.3); C9 already pins the panic via synthetic forcing — re-pinning per-real-pattern adds no information. |
-| Co-located git+jj backend | DR-0026 boundary; v0.31.0 does not distinguish. Covered indirectly via `--vcs <name>` override; explicit dual-backend layout adds setup cost > value. |
+| Co-located git+jj backend | Backend selection for a co-located layout (jj wins) is the shared VCS detection (DR-0008 / DR-0016), not specific to `vcs outdated`. Covered indirectly via `--vcs <name>` override; explicit dual-backend layout adds setup cost > value. |
 | `--glob-ignorecase=false` (= default) | Already the implicit default of every other cell. |
 | `--glob-dotfile=false` (= default) | Same. |
 | `--glob-gitignored=true` (= default) | Already implicit (C26 inverse covers the toggle). |
@@ -235,31 +236,28 @@ Cmd-level (= `cmd_vcs_outdated_test.go`):
 | `--vcs auto` explicit cell | All git/jj fixtures implicitly exercise `auto`; explicit `auto` is no different. |
 | panic recovery from grammar drift inside `vcs outdated` cmd | Spec §7 mandates panic = process exit, intentional; no graceful path to assert. |
 | jj `untracked` derived (= jj has no untracked notion) | Backend-specific edge; jj treats all working-copy files as tracked. |
-| Symlink / followSymlinks | v0.1.0 spec §15.5 default `false`, not exposed as a CLI flag. |
 | Cancellation / streaming | Spec §15.2 explicitly optional, Go MVP scope-out. |
 
 ## 4. Coverage stats
 
-- **Existing cells pinned**: C1..C33 = 33 cells (Phase A baseline)
-- **New cells added**: L1..L25 (25 library) + K1..K26 (26 cmd) = 51 cells
-- **Total cells pinned**: 33 + 51 = **84 cells**
-- **Scope-out cells**: 12 with explicit reason
-- **Coverage of meaningful cells**: ~88% (84 of 96 = pinned + scope-out)
+- **Core scenarios pinned**: C1..C33 = 33 cells
+- **Edge cases pinned**: L1..L28 (28 library) + K1..K30 (30 cmd) = 58 cells
+- **Total cells pinned**: 33 + 58 = **91 cells**
+- **Scope-out cells**: 11 with explicit reason
+- **Coverage of meaningful cells**: ~89% (91 of 102 = pinned + scope-out)
 
 ## 5. Open questions surfaced by the matrix
 
-The following landed in the spec doc (§14 / §16) as numbered open questions. They are *not* defects; they are points where the current implementation makes a choice that the spec leaves implicit, and where the test cell pins the *current* choice (= characterization test) rather than a *correct* answer.
+The following are numbered open questions in the spec doc (§17, "Open question" from implementation observations). They are *not* defects; they are points where the current implementation makes a choice that the spec leaves implicit, and where the test cell pins the *current* choice (= characterization test) rather than a *correct* answer.
 
 - **OQ-19** `--strict --explain` priority. Current: `--explain` wins (exit 0 even with stale + lit-miss). Should `--strict` raise the exit code in diagnostic mode?
 - **OQ-20** `--explain` prints `[missing, will fail]` while exit is 0. The string promises failure that won't happen this invocation. Wording vs exit code mismatch.
 - **OQ-21** `--strict` short-circuits the run when *any* pair has a literal miss, even if other pairs have stale rows that the user would also want to see. Should `--strict` aggregate?
-- **OQ-22** Empty TO string (`""`) silently becomes `.` via `path.Clean`, then matches against cwd dir. Same class of silent-green hole as DR-0028 blocker #3 (= literal FROM typo). Should empty TO be a usage error? *(openConcern: correctness gap, not just style)*
+- **OQ-22** Empty TO string (`""`) silently becomes `.` via `path.Clean`, then matches against cwd dir. Same class of silent-green hole as DR-0028 blocker #3 (= literal FROM typo). Should empty TO be a usage error? *(open concern: correctness gap, not just style)*
 - **OQ-23** Pair-N syntax error short-circuits earlier pairs — even though pair 1 might be the user's main concern. Cross-pair errors silently lose pair 1's stale rows. Should pairs accumulate errors and report all?
 - **OQ-24** Cross-source auto-exclude is not implemented (§6 explicit "undefined"). The current behavior keeps the cross row (= source A's derived path == source B itself is reported as fresh against B's ts). Pinned for v0.2 spec-finalization comparison.
-- **OQ-25 (resolved in v0.31.1)** Previously `--glob-ignorecase` caused a grammar-drift panic whenever a matched path's case differed from the FROM pattern's, because `expandGlob` passed `WithCaseInsensitive()` to doublestar (fs walk went case-insensitive) but `buildRawAndRegex` in `glob_backref.go` compiled the capture regex case-sensitively. Fix (v0.31.1): the `IgnoreCase` flag is threaded through `MatchCollect → expandConcrete → buildRawAndRegex`, prepending `(?i)` to the capture regex so walk and regex share the same case-folding mode. K21 now pins the fixed behavior (case-different path is matched and surfaces in `--explain` output). Library-level pins: `TestGlobBackref_T9b_CaseInsensitiveCaptureRegex` (fix path), `TestGlobBackref_T9c_CaseSensitiveDefault` (default unchanged guard).
 
 ## 6. References
 
 - Spec: `docs/specs/glob-backref-v0.1.0.md`
 - DR: `docs/decisions/DR-0028-glob-backref-spec-v0.1.0-adoption.md`, `docs/decisions/DR-0027-derived-sync-mini-dsl-and-regex-reject.md`
-- v0.31.0 release commit: `adca7472`

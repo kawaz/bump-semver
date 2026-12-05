@@ -1,9 +1,10 @@
 ---
 title: check-on-default-branch の gate false 時に hint が出ない
-status: open
+status: resolved
 category: bug
 created: 2026-07-28T22:13:43+09:00
 origin: 依頼元プロジェクト (claude-rules-personal からの越境起票)
+close_reason: implemented
 ---
 
 # check-on-default-branch の gate false 時に hint が出ない
@@ -38,3 +39,7 @@ canonical の justfile がこの Adoption pattern に追従していない乖離
 - [ ] 上記一次資料を確認し、DR-0038 Adoption pattern からの乖離が実際に存在するか判定する
 - [ ] 乖離が存在する場合、canonical justfile の hint 出力方針を決定し反映する
 - [ ] 乖離が無い/意図的な場合、その理由を記録して close する
+
+## 対応 (2026-12-05)
+
+乖離は実在した。canonical justfile の check-on-default-branch を DR-0038 Adoption pattern の形 (sync → promote → push の hint を stderr に出して exit 1) にした。current-branch が ambiguous でも死なないよう `2>/dev/null || echo "(ambiguous)"` を付け、`%q` は括弧を escape するので `%s` にした。feature branch と detached HEAD の両方で hint が出ることを実機で確認

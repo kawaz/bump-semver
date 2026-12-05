@@ -66,29 +66,37 @@ ensure-clean:
 # IsWorktree でなく on-default-branch を gate にする (= jj 運用で main
 # workspace が secondary worktree でも push を妨げない)。
 [private]
+[script]
 check-on-default-branch:
-    bump-semver vcs is on-default-branch
+    if ! bump-semver vcs is on-default-branch; then
+        cur=$(bump-semver vcs get current-branch 2>/dev/null || echo "(ambiguous)")
+        bn=$(bump-semver vcs get default-branch)
+        printf >&2 "⚠ 現在 %s bookmark/branch にいます。%s に合流してから push してください\n  1. bump-semver vcs sync --onto %s@origin\n  2. bump-semver vcs promote\n  3. %s ワークスペースに移動して just push\n" "$cur" "$bn" "$bn" "$bn"
+        exit 1
+    fi
 
 # 現在の worktree を default branch (= origin/<default>) に rebase (DR-0038)
 sync:
     bump-semver vcs sync --onto $(bump-semver vcs get default-branch)@origin
 
 # secondary worktree で作業した change を default branch に合流させる時、sync の後で default branch bookmark/ref を @ に forward (ref を動かすだけで push はしない、push は `just push` で)。
+[doc("default branch の bookmark/ref を @ に forward (sync の後に使う。push はしない)")]
 promote:
     bump-semver vcs promote
 
 # fail if bump-trigger-paths changed since default-branch@origin but VERSION was not bumped
 # (DR-0033 dogfood: test 専用の追加では VERSION bump を要求しない)
+[doc("bump 対象のパスが変わっているのに VERSION が上がっていなければ失敗 (test 専用の変更は除く)")]
 check-version-bumped: (_check-version-bumped "src/" "go.mod" "go.sum")
 
 # (helper) diff があれば VERSION が default-branch@origin より上がっているか検証
-# `--excludes glob:src/**/*_test.go` で test 専用変更を bump-trigger から除外
+# `--excludes glob:src/**/*_test.go` (`--` の前に置く) で test 専用変更を bump-trigger から除外
 # (= DR-0033、literal `src/` は内部で glob:src/**/* 扱いになるので exclude が効く)
 [private]
 [script]
 _check-version-bumped *target_paths:
     bn=$(bump-semver vcs get default-branch)
-    if ! bump-semver vcs diff -q "${bn}@origin" -- "$@" --excludes 'glob:src/**/*_test.go'; then
+    if ! bump-semver vcs diff -q "${bn}@origin" --excludes 'glob:src/**/*_test.go' -- "$@"; then
         bump-semver compare gt VERSION "vcs:${bn}@origin"
     fi
 
@@ -114,9 +122,10 @@ bump-version level="patch": ensure-clean
 # push default branch to origin with full release gates (release 専用; check-on-default-branch + ci + outdated-translations + version-bumped)
 push: check-on-default-branch ci check-outdated-translations check-version-bumped
     bump-semver vcs push --branch "$(bump-semver vcs get default-branch)" --jj-bookmark-auto-advance
-    cmux-msg notify --self --text "Monitor で 'just watch' を起動して" 2>/dev/null || true
+    ccmsg notify --self --text "Monitor で 'just watch' を起動して" 2>/dev/null || true
 
-# release.yml の完了を SHA-pinned watch (push 後の `cmux-msg notify --self` で AI に起動指示が届く)
+# release.yml の完了を SHA-pinned watch (push 後の `ccmsg notify --self` で AI に起動指示が届く)
+[doc("release.yml の完了を SHA-pinned で watch する (push 後に AI へ起動指示が届く)")]
 watch:
     watch-workflow.sh --sha $(bump-semver vcs get commit-id --rev "$(bump-semver vcs get default-branch)") --on-success release.yml 'just on-success-release' kawaz/bump-semver
 
@@ -149,6 +158,7 @@ push-wip: ensure-clean ci
 # release.yml workflow が success になった時に AI が実行する action
 # (watch-workflow の `--on-success release.yml 'just on-success-release'` 経由で
 # 通知 event に `[ACTION:release.yml] just on-success-release` が emit される)
+[doc("release.yml 成功後に AI が実行する action (tap を pull して brew upgrade、バージョン確認)")]
 on-success-release:
     # tap repo を直接 git pull (= `brew update` 全 tap 巡回より速い)
     git -C "$(brew --repository)/Library/Taps/kawaz/homebrew-tap" pull --ff-only

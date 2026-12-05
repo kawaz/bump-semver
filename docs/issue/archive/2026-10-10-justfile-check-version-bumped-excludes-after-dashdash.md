@@ -1,9 +1,10 @@
 ---
 title: justfile の _check-version-bumped で --excludes が -- の後ろにあり効いていない疑い
-status: open
+status: resolved
 category: bug
 created: 2026-10-10T01:13:53+09:00
 origin: 自リポ TODO
+close_reason: implemented
 ---
 
 # justfile の _check-version-bumped で --excludes が -- の後ろにあり効いていない疑い
@@ -33,3 +34,7 @@ bump-semver: warning: PATH "--excludes" looks like a flag; everything after '--'
 - [ ] テストファイルのみの変更で除外が効くことを実機確認 (修正前後の比較)
 - [ ] justfile の `--excludes` を `--` の前へ移し、警告が出ないことを確認
 - [ ] 他リポの justfile に同じ誤りの複製がないか確認し、あれば各リポへ起票または修正
+
+## 対応 (2026-12-05)
+
+除外は効いていなかった (src/foo_test.go だけの変更で、修正前は警告付き rc=1、修正後は rc=0。非テストも変えると修正後も rc=1)。`--excludes` を `--` の前へ移した。他リポでは timespec.mbt に同じ誤りがあり、同リポの docs/issue/2026-12-05-justfile-excludes-after-dashdash.md に起票した

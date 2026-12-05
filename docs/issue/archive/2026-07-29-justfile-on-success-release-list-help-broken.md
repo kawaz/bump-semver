@@ -1,9 +1,10 @@
 ---
 title: justfile の on-success-release の --list 説明が崩れている
-status: open
+status: resolved
 category: bug
 created: 2026-07-29T04:14:38+09:00
 origin: llm-gateway
+close_reason: implemented
 ---
 
 # justfile の on-success-release の --list 説明が崩れている
@@ -63,3 +64,7 @@ llm-gateway では plugin cache 配下から `sort -V | tail -1` で最新版を
 - [ ] `just --list` の `on-success-release` 行が、それ単体で意味の通る
       説明文になっている (文の途中から始まらない、不要な括弧が残らない)
 - [ ] 同様の複数行コメント + `--list` 表示崩れが他の recipe に無いか確認
+
+## 対応 (2026-12-05)
+
+`just --list` で崩れていた on-success-release / promote / check-version-bumped / watch の 4 つに `[doc("...")]` で 1 行の説明を付けた。push の通知を存在しない `cmux-msg` から `ccmsg notify --self` に直した。watch の PATH 問題は 2026-09-19-watch-recipe-requires-watch-workflow-on-path で扱う

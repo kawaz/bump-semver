@@ -49,3 +49,4 @@ kawaz が読んだ記事 (<https://songmu.jp/riji/entry/2026-10-11-github-action
 - README: インストールの節に検証の仕方を書いた。Homebrew で入れたバイナリも成果物と sha256 が一致するので (v0.48.2 の darwin-arm64 で確認)、同じコマンドで検証できる
 - immutable releases: 今の手順のままで通る見込みを確かめた。有効にするかは RL-Q1 で kawaz の裁定待ち
 - 起票時の記述との違い: 公式文書では、immutable なリリースも削除はできる。戻せないのは、その tag 名を二度と使えなくなること
+- v0.49.0 で確認した結果: 成果物 12 個 (バイナリ 6、`.sha256` 6) と Homebrew で入れたバイナリが、`--signer-workflow` を付けた `gh attestation verify` に通った (成果物は `--source-digest` 付きでも通る)。1 行足したファイルは落ちた (exit 1)

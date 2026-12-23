@@ -2,6 +2,7 @@
 
 | date | category | status | issue | title | blocked_by |
 |---|---|---|---|---|---|
+| 2026-12-23 | request | open | [release-attestation-and-immutable-releases](./2026-12-23-release-attestation-and-immutable-releases.md) | リリースの成果物に attestation を付け、immutable releases を有効にする |  |
 | 2026-12-18 | bug | open | [is-on-default-branch-fails-silently](./2026-12-18-is-on-default-branch-fails-silently.md) | vcs is on-default-branch が失敗の理由を出力せず、残った worktree のブランチで止まった時に原因が分からない |  |
 | 2026-12-14 | bug | open | [vcs-outdated-picks-ignored-files](./2026-12-14-vcs-outdated-picks-ignored-files.md) | vcs outdated の glob が、VCS の ignore 対象のディレクトリにあるファイルも拾って untracked で落ちる |  |
 | 2026-12-05 | bug | open | [help-exit2-vs-bare-invocation-help](./2026-12-05-help-exit2-vs-bare-invocation-help.md) | vcs の verb の help が「必須の指定が無ければ exit 2」と書くが、何も付けない実行は help を出して exit 0 |  |

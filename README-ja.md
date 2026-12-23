@@ -18,6 +18,22 @@ brew install kawaz/tap/bump-semver
 
 Linux / macOS / Windows (amd64, arm64) のビルド済みバイナリも GitHub Releases に公開している。
 
+### ビルド元の検証
+
+v0.49.0 以降のバイナリには、このリポジトリの release workflow がどの commit からビルドしたかを示す [artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) が付いている。[GitHub CLI](https://cli.github.com/) で検証できる:
+
+```bash
+# ダウンロードしたバイナリ
+gh attestation verify bump-semver-linux-amd64 --repo kawaz/bump-semver \
+  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+
+# Homebrew で入れたバイナリ
+gh attestation verify "$(command -v bump-semver)" --repo kawaz/bump-semver \
+  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+```
+
+検証に通ると exit 0、改変されたファイルや attestation の無いファイルでは 0 以外を返す。証明するのはビルド元だけで、コードが安全かどうかは保証しない。
+
 ## 使い方
 
 ```

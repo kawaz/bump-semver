@@ -18,6 +18,22 @@ brew install kawaz/tap/bump-semver
 
 Pre-built binaries for Linux / macOS / Windows (amd64, arm64) are also published on GitHub Releases.
 
+### Verifying where a binary was built
+
+Binaries from v0.49.0 onwards carry an [artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) that records which commit this repository's release workflow built them from. You can verify it with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+# A downloaded binary
+gh attestation verify bump-semver-linux-amd64 --repo kawaz/bump-semver \
+  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+
+# A binary installed with Homebrew
+gh attestation verify "$(command -v bump-semver)" --repo kawaz/bump-semver \
+  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+```
+
+The command exits 0 when verification succeeds, and non-zero for a modified file or a file without an attestation. The attestation proves only where the binary was built, not that the code is safe.
+
 ## Usage
 
 ```

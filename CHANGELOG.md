@@ -4,6 +4,13 @@ All notable changes to bump-semver are recorded here, newest first. Entries are 
 
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/); patch-only releases between the milestones listed below are omitted.
 
+## v0.49.0
+
+- **BREAKING**: `vcs push --branch` rejects names that start with `-` or `refs/` with exit 2. `--branch refs/heads/main` used to be accepted; pass `main` instead.
+- `vcs sync` exits 3 on the jj backend when the rebase leaves conflicts, and `--onto` accepts both `main@origin` and `origin/main` on either backend.
+- `vcs outdated` no longer descends into symlinked directories while walking a `glob:`, so a symlink to `/` inside the tree no longer makes it run forever.
+- Release assets carry artifact attestations ([DR-0044](./docs/decisions/DR-0044-release-attestation.md)); see "Verifying where a binary was built" in the README.
+
 ## v0.48.0
 
 - Added global `-C, --cwd PATH` ([DR-0043](./docs/decisions/DR-0043-global-cwd-option.md)) — `os.Chdir(PATH)` before anything else runs, collapsing the `(cd PATH && bump-semver ...)` sub-shell pattern into a single invocation (git's `-C` semantics). `-C PATH` / `--cwd PATH` / `--cwd=PATH` are all accepted, may appear anywhere in argv (before or after the subcommand), and are extracted in a pre-cobra-parse pass so every downstream input/vcs/glob resolution observes the new directory. Once-only like every other value flag in the project; a second occurrence or a missing value is an exit-2 usage error.

@@ -193,6 +193,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write      # attestation の署名に使う Sigstore の短命証明書を取る
+      attestations: write  # attestation をリポに保存する
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -215,6 +217,16 @@ jobs:
           done
           ls -lh bump-semver-*.sha256
 
+      # release より前に置く。attestation を付けられなかった成果物を公開しないため (DR-0044)。
+      # user 所有の private リポでは attestation を作れず job ごと落ちるので、public の時だけ実行する。
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@v4
+        with:
+          subject-path: bump-semver-*
+
+      # 成果物は全部ここで渡す。gh は下書きの release に添付し終えてから公開するので、
+      # immutable releases が有効でも通る。公開した後に成果物を足す step は作らない (DR-0044)。
       - name: Create release with tag
         env:
           GH_TOKEN: ${{ github.token }}

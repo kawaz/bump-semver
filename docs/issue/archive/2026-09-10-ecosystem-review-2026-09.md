@@ -13,8 +13,8 @@ close_reason: implemented
 
 外部レビューで本リポ (bump-semver) 向けの指摘が出た。以下 2 ファイルを読んで対応を検討する。
 
-- 個別ファイル: `/Users/kawaz/.local/share/repos/github.com/kawaz/claude-rules-personal/main/docs/research/2026-09-10-ecosystem-review/bump-semver.md`
-- 共通ファイル: `/Users/kawaz/.local/share/repos/github.com/kawaz/claude-rules-personal/main/docs/research/2026-09-10-ecosystem-review/common.md`
+- 個別ファイル: kawaz/claude-rules-personal の `docs/research/2026-09-10-ecosystem-review/bump-semver.md`
+- 共通ファイル: kawaz/claude-rules-personal の `docs/research/2026-09-10-ecosystem-review/common.md`
 
 ## 背景
 

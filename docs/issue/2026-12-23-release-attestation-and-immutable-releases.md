@@ -31,13 +31,21 @@ kawaz が読んだ記事 (<https://songmu.jp/riji/entry/2026-10-11-github-action
 
 ## 頼みたいこと
 
-- [ ] `release` ジョブに `actions/attest` を足し、バイナリと `.sha256` に attestation を付ける
+- [x] `release` ジョブに `actions/attest` を足し、バイナリと `.sha256` に attestation を付ける
 - [ ] immutable releases を有効にする。有効にした後のリリースは変更も削除もできなくなるので、今の `gh release create` の手順 (作成と同時に全部の成果物を添付している) のままで通るかを先に確かめる
-- [ ] README のインストールの節に、`gh attestation verify` での検証の仕方を書く
-- [ ] ビルドを reusable workflow に分けるかを決める。SLSA の Level 3 の形式の要件で、ワークフローを書く人と実行する人が同じ個人のリポでは、守れる範囲はほとんど増えない、というのが起票側の見立て
+- [x] README のインストールの節に、`gh attestation verify` での検証の仕方を書く
+- [x] ビルドを reusable workflow に分けるかを決める。SLSA の Level 3 の形式の要件で、ワークフローを書く人と実行する人が同じ個人のリポでは、守れる範囲はほとんど増えない、というのが起票側の見立て
 
 ## 注意点
 
 - attestation が無料で使えるのは public のリポだけ。llm-gateway のワークフローは、public の時だけ attestation のステップを実行する分岐を持っている。標準に入れるなら、private のリポに写した時に落ちない形が要る
 - 証明するのは「このワークフローがこのコミットからビルドした」ことだけ。コミットやワークフロー自体が安全かは保証しない
 - 手元の Mac でコード署名や notarize をしている配布物は、「Actions の上でビルドした」という証明と合わない (bump-semver は該当しない)
+
+## 対応の状況 (2026-12-23)
+
+- attestation: release.yml の `release` job で、`gh release create` の前に `actions/attest@v4` を実行する形にした。private リポでは実行しない。判断は [DR-0044](../decisions/DR-0044-release-attestation.md)
+- reusable workflow への分離: しない (理由は DR-0044)
+- README: インストールの節に検証の仕方を書いた。Homebrew で入れたバイナリも成果物と sha256 が一致するので (v0.48.2 の darwin-arm64 で確認)、同じコマンドで検証できる
+- immutable releases: 今の手順のままで通る見込みを確かめた。有効にするかは RL-Q1 で kawaz の裁定待ち
+- 起票時の記述との違い: 公式文書では、immutable なリリースも削除はできる。戻せないのは、その tag 名を二度と使えなくなること

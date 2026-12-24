@@ -19,7 +19,8 @@ import (
 // with no positional args and no flags set shows the per-verb help on
 // stdout (exit 0). Any token after the verb (a flag OR a positional)
 // routes to the dispatcher, which emits the per-verb usage error
-// (exit 2) when a required positional is missing.
+// (exit 2) when a required positional is missing. Verbs with nothing
+// required (fetch, promote) run instead of showing help.
 
 // bareVerb reports whether the command was invoked with no positional
 // args and no flags — the "show per-verb help" trigger that mirrors the
@@ -234,10 +235,9 @@ func newVcsFetchCmd(args *cliArgs, stdout, stderr io.Writer) *cobra.Command {
 		Short:         "fetch from a remote",
 		SilenceErrors: true,
 		SilenceUsage:  true,
+		// REMOTE is optional (default origin, DR-0020), so a bare invocation
+		// is a real fetch and must not short-circuit to help.
 		RunE: func(cmd *cobra.Command, posArgs []string) error {
-			if bareVerb(cmd, posArgs) {
-				return cmd.Help()
-			}
 			if err := validateVcsOverride(stderr, *args); err != nil {
 				return err
 			}

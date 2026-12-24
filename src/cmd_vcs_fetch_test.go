@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// TestRun_VcsFetch_DefaultOrigin: `vcs fetch` (no args) targets origin.
+// TestRun_VcsFetch_DefaultOrigin: `vcs fetch` (no args) really fetches from
+// origin (DR-0020: REMOTE defaults to origin) instead of printing the help.
 func TestRun_VcsFetch_DefaultOrigin(t *testing.T) {
 	t.Parallel()
 	if !gitAvailable() {
@@ -15,10 +16,16 @@ func TestRun_VcsFetch_DefaultOrigin(t *testing.T) {
 	work, _ := setupGitRepoWithRemote(t, nil, "1.0.0")
 	preloadBareWith(t, work)
 	withCwd(t, work, func() {
-		err := run([]string{"vcs", "fetch"}, bytes.NewReader(nil), &bytes.Buffer{}, &bytes.Buffer{})
+		runIn(t, work, "git", "update-ref", "-d", "refs/remotes/origin/main")
+		var stdout bytes.Buffer
+		err := run([]string{"vcs", "fetch"}, bytes.NewReader(nil), &stdout, &bytes.Buffer{})
 		if err != nil {
-			t.Errorf("vcs fetch: %v", err)
+			t.Fatalf("vcs fetch: %v", err)
 		}
+		if stdout.Len() != 0 {
+			t.Errorf("vcs fetch printed to stdout (help?): %q", stdout.String())
+		}
+		runIn(t, work, "git", "rev-parse", "--verify", "refs/remotes/origin/main")
 	})
 }
 

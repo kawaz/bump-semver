@@ -4,6 +4,10 @@ All notable changes to bump-semver are recorded here, newest first. Entries are 
 
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/); patch-only releases between the milestones listed below are omitted.
 
+## v0.49.1
+
+- `vcs fetch` with no arguments fetches from `origin`, as documented. It used to print the help and exit 0 without fetching, so a script such as `vcs fetch && vcs push ...` went on with stale refs.
+
 ## v0.49.0
 
 - **BREAKING**: `vcs push --branch` rejects names that start with `-` or `refs/` with exit 2. `--branch refs/heads/main` used to be accepted; pass `main` instead.

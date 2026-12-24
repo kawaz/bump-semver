@@ -6,7 +6,6 @@
 | 2026-12-23 | request | open | [release-attestation-and-immutable-releases](./2026-12-23-release-attestation-and-immutable-releases.md) | リリースの成果物に attestation を付け、immutable releases を有効にする |  |
 | 2026-12-18 | bug | open | [is-on-default-branch-fails-silently](./2026-12-18-is-on-default-branch-fails-silently.md) | vcs is on-default-branch が失敗の理由を出力せず、残った worktree のブランチで止まった時に原因が分からない |  |
 | 2026-12-14 | bug | open | [vcs-outdated-picks-ignored-files](./2026-12-14-vcs-outdated-picks-ignored-files.md) | vcs outdated の glob が、VCS の ignore 対象のディレクトリにあるファイルも拾って untracked で落ちる |  |
-| 2026-12-05 | bug | open | [help-exit2-vs-bare-invocation-help](./2026-12-05-help-exit2-vs-bare-invocation-help.md) | vcs の verb の help が「必須の指定が無ければ exit 2」と書くが、何も付けない実行は help を出して exit 0 |  |
 | 2026-11-22 | request | open | [vcs-outdated-no-way-to-mark-reviewed](./2026-11-22-vcs-outdated-no-way-to-mark-reviewed.md) | vcs outdated で、正本を直して翻訳先は直す所が無いと確かめた時に、それを記録する手段が無い |  |
 | 2026-11-18 | bug | open | [release-waits-for-ci](./2026-11-18-release-waits-for-ci.md) | release.yml が CI の結果を待たずに release / publish する |  |
 | 2026-11-18 | bug | open | [vcs-outdated-scans-ignored-files](./2026-11-18-vcs-outdated-scans-ignored-files.md) | vcs outdated が git に無視されたファイル (global の excludes) も拾って翻訳の検査が落ちる |  |

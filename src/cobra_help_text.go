@@ -275,6 +275,7 @@ Keys:
                    See 'vcs get repository --help' for --remote details.`
 
 const vcsGetExitCodes = `  0   success (value printed on stdout, single line)
+      (with no arguments at all, this help is printed instead)
   2   usage error (key missing / unknown / multiple keys given)
   3   VCS subprocess error (not a repo, command failed, remote URL is a
       local filesystem path with no forge host to normalize)
@@ -325,6 +326,7 @@ Notes:
     '--vcs jj' override forces the answer.`
 
 const vcsIsExitCodes = `  0   predicate true
+      (with no arguments at all, this help is printed instead)
   1   predicate false (silent on stderr, mirrors compare)
   2   usage error (predicate missing / unknown / multiple given)
   3   VCS subprocess error (not a repo, command failed)
@@ -369,8 +371,9 @@ Notes:
     PATH triggers a stderr warning naming it (stdout/exit code unaffected).`
 
 const vcsDiffExitCodes = `  0   no diff (with -q) OR patch written successfully (default / -s)
+      (with no arguments at all, this help is printed instead)
   1   diff present (with -q / -qq only)
-  2   usage error (REV missing — currently surfaces as the help text)
+  2   usage error (REV missing)
   3   VCS subprocess error (not a repo, unresolvable REV)`
 
 const vcsDiffExamples = `  bump-semver vcs diff HEAD~1                   # full diff since previous commit
@@ -410,6 +413,7 @@ Modes:
 --staged, or name the PATH list explicitly).`
 
 const vcsCommitExitCodes = `  0   success (commit created, OR idempotent no-op when nothing to do)
+      (with no arguments at all, this help is printed instead)
   2   usage error (-m missing on non-amend; --staged + PATH; -a; ...)
   3   VCS subprocess error (not a repo, command failed)`
 
@@ -443,7 +447,7 @@ const vcsFetchExitCodes = `  0   success (refs refreshed; no-op if remote unchan
 
 const vcsFetchExamples = `  bump-semver vcs fetch                 # fetch origin
   bump-semver vcs fetch upstream        # fetch a specific remote
-  bump-semver vcs fetch --remote origin # same as the bare form`
+  bump-semver vcs fetch --remote upstream`
 
 const vcsPushLong = `bump-semver vcs push — upload refs to a remote (git/jj-agnostic)
 
@@ -468,6 +472,7 @@ Notes:
     with git/jj's own stderr passed through verbatim.`
 
 const vcsPushExitCodes = `  0   success (push completed, or idempotent up-to-date)
+      (with no arguments at all, this help is printed instead)
   2   usage error (--branch/--bookmark missing, bad shape or specified
                    twice, --force passed, positional args supplied,
                    unknown flag)
@@ -498,6 +503,7 @@ Notes:
   - 'tag list' is NOT provided — use 'git tag --list' / 'jj tag list'.`
 
 const vcsTagExitCodes = `  0   success (incl. idempotent same-rev push, absent-tag delete)
+      (with no arguments at all, this help is printed instead)
   2   usage error (command missing / unknown, NAME shape problem)
   3   VCS subprocess error (unknown remote, bad REV, network failure)
   4   integrity violation: 'tag push' against an existing different-rev tag
@@ -526,6 +532,7 @@ Behaviour:
 opt-in). --tags / --all bulk operations are out of scope.`
 
 const vcsTagPushExitCodes = `  0   success (incl. idempotent same-rev re-push)
+      (with no arguments at all, this help is printed instead)
   2   usage error (NAME missing / bad shape, --rev missing, --force passed)
   3   VCS subprocess error (unknown remote, bad REV, network failure)
   4   integrity violation: tag exists at a different REV, --allow-move not
@@ -553,6 +560,7 @@ Behaviour:
 --allow-missing is not provided (delete is natively idempotent).`
 
 const vcsTagDeleteExitCodes = `  0   success (tag removed from both sides, OR already absent)
+      (with no arguments at all, this help is printed instead)
   2   usage error (NAME missing / bad shape)
   3   VCS subprocess error (unknown remote, network failure, not a repo)`
 
@@ -586,6 +594,7 @@ Options (this verb parses its own tokens; flags are documented here):
   --glob-ignorecase[=true|false]  (default false)  Case-insensitive match.`
 
 const vcsOutdatedExitCodes = `  0   fresh
+      (with no arguments at all, this help is printed instead)
   1   stale or missing
   2   usage error
   3   VCS subprocess error`
@@ -641,6 +650,7 @@ Notes:
     underlying tool's conflict workflow.`
 
 const vcsSyncExitCodes = `  0   success
+      (with no arguments at all, this help is printed instead)
   2   usage error (--onto missing / empty / positional arguments supplied)
   3   VCS subprocess error (conflict, unknown ref, not a vcs repo)`
 
@@ -664,6 +674,7 @@ Notes:
     underlying ref is refs/heads/<NAME> (a branch); on jj it is a bookmark.`
 
 const vcsBookmarkExitCodes = `  0   success (incl. idempotent no-op when NAME already at REV)
+      (with no arguments at all, this help is printed instead)
   2   usage error (sub-verb missing / unknown, NAME shape problem)
   3   VCS subprocess error (unresolvable REV, ref-write race, not a repo)
   5   non-fast-forward without --allow-backwards`
@@ -698,6 +709,7 @@ Notes:
     ↔ 'main@origin') are translated automatically (DR-0031).`
 
 const vcsBookmarkSetExitCodes = `  0   success (incl. idempotent no-op when NAME already at REV)
+      (with no arguments at all, this help is printed instead)
   2   usage error (NAME missing / bad shape, --rev value empty)
   3   VCS subprocess error (unresolvable REV, ref-write race, not a repo)
   5   non-fast-forward (the move is backwards / unrelated) — pass

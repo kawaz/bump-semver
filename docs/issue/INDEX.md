@@ -2,6 +2,7 @@
 
 | date | category | status | issue | title | blocked_by |
 |---|---|---|---|---|---|
+| 2026-12-24 | task | open | [roll-out-attestation-to-other-repos](./2026-12-24-roll-out-attestation-to-other-repos.md) | 成果物の attestation と build.yml の構成を他のリポへ広げる |  |
 | 2026-12-24 | design | open | [shared-build-workflow-with-separated-permission](./2026-12-24-shared-build-workflow-with-separated-permission.md) | ビルドと署名の workflow を権限の分かれた共有リポに置くかを検討する |  |
 | 2026-12-23 | request | open | [release-attestation-and-immutable-releases](./2026-12-23-release-attestation-and-immutable-releases.md) | リリースの成果物に attestation を付け、immutable releases を有効にする |  |
 | 2026-12-18 | bug | open | [is-on-default-branch-fails-silently](./2026-12-18-is-on-default-branch-fails-silently.md) | vcs is on-default-branch が失敗の理由を出力せず、残った worktree のブランチで止まった時に原因が分からない |  |

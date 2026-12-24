@@ -50,3 +50,4 @@ kawaz が読んだ記事 (<https://songmu.jp/riji/entry/2026-10-11-github-action
 - immutable releases: 今の手順のままで通る見込みを確かめた。有効にするかは RL-Q1 で kawaz の裁定待ち
 - 起票時の記述との違い: 公式文書では、immutable なリリースも削除はできる。戻せないのは、その tag 名を二度と使えなくなること
 - v0.49.0 で確認した結果: 成果物 12 個 (バイナリ 6、`.sha256` 6) と Homebrew で入れたバイナリが、`--signer-workflow` を付けた `gh attestation verify` に通った (成果物は `--source-digest` 付きでも通る)。1 行足したファイルは落ちた (exit 1)
+- v0.49.1 で `build.yml` の構成を確認した: 成果物 12 個が `--signer-workflow` に `build.yml` を指定した検証に通り、`release.yml` を指定すると落ちた。他のリポへの展開は [roll-out-attestation-to-other-repos](./2026-12-24-roll-out-attestation-to-other-repos.md)

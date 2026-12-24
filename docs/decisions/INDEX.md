@@ -50,7 +50,7 @@ bump-semver の設計判断記録一覧。ファイル名は `DR-NNNN-title.md` 
 
 - [DR-0043](./DR-0043-global-cwd-option.md) — グローバル `-C/--cwd <path>` を新設 (git の `-C` 相当)。short は make/tar/git の UNIX 慣習、long は意味論最短の `--cwd` (bun/yarn 先例、`--directory`/`--cd` は不採用理由付き)。累積なし (once-only)、cobra 解析前の `os.Chdir` 一発で全経路が自動追従。chdir 失敗は exit 2
 
-- [DR-0044](./DR-0044-release-attestation.md) — リリースの成果物 (バイナリと `.sha256`) に `actions/attest` で build provenance を付ける。release job の `gh release create` より前に置き、private リポでは実行しない。ビルドの reusable workflow への分離 (SLSA Build Level 3) はしない
+- [DR-0044](./DR-0044-release-attestation.md) — リリースの成果物 (バイナリと `.sha256`) に `actions/attest` で build provenance を付ける。ビルドと署名は `build.yml` (reusable workflow) に分けるが、release.yml と同じ権限で書けるので守れるのは SLSA Build Level 2 まで。private リポでは実行しない
 
 ## Archived
 

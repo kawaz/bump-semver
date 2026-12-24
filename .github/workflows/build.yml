@@ -1,0 +1,108 @@
+name: Build
+
+# release.yml から呼ばれ、配布するバイナリと .sha256 を作って attestation を付ける。
+#
+# Design rationale: ビルドと署名を reusable workflow に分けるのは SLSA Build Level 3 の構成だが、
+# 守れているのは Level 2 まで。呼び出し側の release.yml と本ファイルは同じリポにあり、同じ権限で
+# 書き換えられるので、分離には形式としての意味しか無い。Level 3 と言えるようにするには、本ファイルを
+# release.yml の変更権限では書き換えられない場所 (権限を分けた共有リポなど) に置く (DR-0044)。
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "バイナリに埋め込む version (先頭の v は付けない)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+            ext: ".exe"
+          - goos: windows
+            goarch: arm64
+            ext: ".exe"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ inputs.version }}
+          EXT: ${{ matrix.ext }}
+        run: |
+          OUTNAME="bump-semver-${GOOS}-${GOARCH}${EXT}"
+          go build -trimpath \
+            -ldflags "-s -w -X main.version=v${VERSION}" \
+            -o "${OUTNAME}" \
+            ./src
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bump-semver-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: bump-semver-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
+
+  # 依存モジュールのコードを扱う build job に署名の権限を渡さないよう、job を分ける。
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write      # attestation の署名に使う Sigstore の短命証明書を取る
+      attestations: write  # attestation をリポに保存する
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Generate per-binary .sha256
+        run: |
+          set -euo pipefail
+          # Per-binary <name>.sha256 sidecar (one per artifact).
+          # Format = GNU coreutils `sha256sum` output (= "<hash>  <filename>"),
+          # so users verify a single binary with:
+          #   sha256sum -c bump-semver-linux-amd64.sha256
+          # Picked over a single SHA256SUMS manifest because most users only
+          # need to verify the one binary they downloaded; pairing each binary
+          # with its own .sha256 keeps that the cheap path. Convention matches
+          # ripgrep / starship / zellij (Rust 系 canonical).
+          for f in bump-semver-*; do
+            [ -f "$f" ] || continue
+            sha256sum "$f" > "${f}.sha256"
+          done
+          ls -lh bump-semver-*.sha256
+
+      # user 所有の private リポでは attestation を作れず job ごと落ちるので、public の時だけ実行する。
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@v4
+        with:
+          subject-path: bump-semver-*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bump-semver-sha256
+          path: bump-semver-*.sha256
+          if-no-files-found: error

@@ -34,8 +34,9 @@
     ├── ISSUE_TEMPLATE/
     │   └── format-request.yml    built-in 形式判定テーブルへの追加依頼
     └── workflows/
+        ├── build.yml             release.yml から呼ばれる。6 ターゲットのビルド → .sha256 → attestation
         ├── ci.yml                main への push / PR で `just ci`。release.yml からも workflow_call で呼ばれる
-        └── release.yml           main の VERSION 変更 → ci → version 検証 → 6 ターゲットのビルド → tag + Release → homebrew-tap 更新
+        └── release.yml           main の VERSION 変更 → ci → version 検証 → build.yml → tag + Release → homebrew-tap 更新
 ```
 
 ## `src/` のファイル

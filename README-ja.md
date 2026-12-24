@@ -24,12 +24,10 @@ v0.49.0 以降のバイナリには、このリポジトリの release workflow 
 
 ```bash
 # ダウンロードしたバイナリ
-gh attestation verify bump-semver-linux-amd64 --repo kawaz/bump-semver \
-  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+gh attestation verify bump-semver-linux-amd64 --repo kawaz/bump-semver
 
 # Homebrew で入れたバイナリ
-gh attestation verify "$(command -v bump-semver)" --repo kawaz/bump-semver \
-  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+gh attestation verify "$(command -v bump-semver)" --repo kawaz/bump-semver
 ```
 
 検証に通ると exit 0、改変されたファイルや attestation の無いファイルでは 0 以外を返す。証明するのはビルド元だけで、コードが安全かどうかは保証しない。

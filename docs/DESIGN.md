@@ -361,7 +361,7 @@ GitHub Actions (.github/workflows/release.yml) starts on a VERSION change on mai
   ↓ check-version: main only; confirms VERSION is greater than both latest-release and latest-tag, and that no Release exists for that version yet (DR-0039)
 Build for 6 targets: Linux / macOS / Windows × amd64 / arm64 (CGO_ENABLED=0)
   ↓
-Generate a .sha256 for each binary, attest all of them with actions/attest (DR-0044), then gh release create v<VERSION> --target <sha> --generate-notes creates the tag + Release notes
+build.yml generates a .sha256 for each binary and attests all of them with actions/attest (DR-0044), then release.yml runs gh release create v<VERSION> --target <sha> --generate-notes to create the tag + Release notes
   ↓
 update-homebrew job updates the Formula in kawaz/homebrew-tap
 ```

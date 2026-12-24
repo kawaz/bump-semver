@@ -141,92 +141,34 @@ jobs:
             echo "New version detected: v${CURRENT_VERSION}"
           fi
 
+  # ビルドと attestation は build.yml にある (分離の意味と限界もそちらに書いてある)。
   build:
     needs: check-version
     if: needs.check-version.outputs.changed == 'true'
-    strategy:
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-          - goos: linux
-            goarch: arm64
-          - goos: darwin
-            goarch: amd64
-          - goos: darwin
-            goarch: arm64
-          - goos: windows
-            goarch: amd64
-            ext: ".exe"
-          - goos: windows
-            goarch: arm64
-            ext: ".exe"
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    with:
+      version: ${{ needs.check-version.outputs.version }}
 
-      - name: Build
-        env:
-          CGO_ENABLED: "0"
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          VERSION: ${{ needs.check-version.outputs.version }}
-          EXT: ${{ matrix.ext }}
-        run: |
-          OUTNAME="bump-semver-${GOOS}-${GOARCH}${EXT}"
-          go build -trimpath \
-            -ldflags "-s -w -X main.version=v${VERSION}" \
-            -o "${OUTNAME}" \
-            ./src
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: bump-semver-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: bump-semver-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
-
+  # attestation まで終わった成果物だけを公開する (build は build.yml の attest job の成功を含む)。
   release:
     needs: [check-version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write      # attestation の署名に使う Sigstore の短命証明書を取る
-      attestations: write  # attestation をリポに保存する
     steps:
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
 
-      - name: Generate per-binary .sha256
-        run: |
-          set -euo pipefail
-          # Per-binary <name>.sha256 sidecar (one per artifact).
-          # Format = GNU coreutils `sha256sum` output (= "<hash>  <filename>"),
-          # so users verify a single binary with:
-          #   sha256sum -c bump-semver-linux-amd64.sha256
-          # Picked over a single SHA256SUMS manifest because most users only
-          # need to verify the one binary they downloaded; pairing each binary
-          # with its own .sha256 keeps that the cheap path. Convention matches
-          # ripgrep / starship / zellij (Rust 系 canonical).
-          for f in bump-semver-*; do
-            [ -f "$f" ] || continue
-            sha256sum "$f" > "${f}.sha256"
-          done
-          ls -lh bump-semver-*.sha256
-
-      # release より前に置く。attestation を付けられなかった成果物を公開しないため (DR-0044)。
-      # user 所有の private リポでは attestation を作れず job ごと落ちるので、public の時だけ実行する。
-      - name: Attest build provenance
-        if: ${{ !github.event.repository.private }}
-        uses: actions/attest@v4
-        with:
-          subject-path: bump-semver-*
-
-      # 成果物は全部ここで渡す。gh は下書きの release に添付し終えてから公開するので、
-      # immutable releases が有効でも通る。公開した後に成果物を足す step は作らない (DR-0044)。
+      # immutable releases (公開後の成果物と tag を変更できなくする機能) は、yml ではなくリポの設定
+      # (Settings > General > Releases) で有効にする。今の値は
+      # `gh api repos/{owner}/{repo}/immutable-releases` で見られる。
+      # gh は下書きの release に添付し終えてから公開するので、有効でもこの手順のまま通る。
+      # 成果物は全部ここで渡し、公開した後に足す step は作らない (DR-0044)。
       - name: Create release with tag
         env:
           GH_TOKEN: ${{ github.token }}

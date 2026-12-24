@@ -361,7 +361,7 @@ GitHub Actions (.github/workflows/release.yml) が main の VERSION 変更で起
   ↓ check-version: main に限り、VERSION が latest-release と latest-tag の両方より大きく、同じ version の Release がまだ無いことを確認 (DR-0039)
 Linux / macOS / Windows × amd64 / arm64 の 6 ターゲットでビルド (CGO_ENABLED=0)
   ↓
-各バイナリの .sha256 を作り、actions/attest で全部に attestation を付けてから (DR-0044)、gh release create v<VERSION> --target <sha> --generate-notes でタグ + Releases ノートを作成
+build.yml で各バイナリの .sha256 を作り、actions/attest で全部に attestation を付けてから (DR-0044)、release.yml で gh release create v<VERSION> --target <sha> --generate-notes でタグ + Releases ノートを作成
   ↓
 update-homebrew job が kawaz/homebrew-tap の Formula を更新
 ```

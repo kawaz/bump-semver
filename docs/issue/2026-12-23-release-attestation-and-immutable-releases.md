@@ -44,8 +44,8 @@ kawaz が読んだ記事 (<https://songmu.jp/riji/entry/2026-10-11-github-action
 
 ## 対応の状況 (2026-12-23)
 
-- attestation: release.yml の `release` job で、`gh release create` の前に `actions/attest@v4` を実行する形にした。private リポでは実行しない。判断は [DR-0044](../decisions/DR-0044-release-attestation.md)
-- reusable workflow への分離: しない (理由は DR-0044)
+- attestation: `gh release create` の前に `actions/attest@v4` を実行する形にした。private リポでは実行しない。判断は [DR-0044](../decisions/DR-0044-release-attestation.md)
+- reusable workflow への分離: 同じリポの `build.yml` に分ける。守れるのは Level 2 までで、形式としての分離 (理由は DR-0044)
 - README: インストールの節に検証の仕方を書いた。Homebrew で入れたバイナリも成果物と sha256 が一致するので (v0.48.2 の darwin-arm64 で確認)、同じコマンドで検証できる
 - immutable releases: 今の手順のままで通る見込みを確かめた。有効にするかは RL-Q1 で kawaz の裁定待ち
 - 起票時の記述との違い: 公式文書では、immutable なリリースも削除はできる。戻せないのは、その tag 名を二度と使えなくなること

@@ -24,12 +24,10 @@ Binaries from v0.49.0 onwards carry an [artifact attestation](https://docs.githu
 
 ```bash
 # A downloaded binary
-gh attestation verify bump-semver-linux-amd64 --repo kawaz/bump-semver \
-  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+gh attestation verify bump-semver-linux-amd64 --repo kawaz/bump-semver
 
 # A binary installed with Homebrew
-gh attestation verify "$(command -v bump-semver)" --repo kawaz/bump-semver \
-  --signer-workflow kawaz/bump-semver/.github/workflows/release.yml
+gh attestation verify "$(command -v bump-semver)" --repo kawaz/bump-semver
 ```
 
 The command exits 0 when verification succeeds, and non-zero for a modified file or a file without an attestation. The attestation proves only where the binary was built, not that the code is safe.

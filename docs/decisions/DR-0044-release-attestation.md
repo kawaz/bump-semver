@@ -17,7 +17,8 @@ GitHub Releases で配るバイナリには `.sha256` を添えている。`.sha
 - **`gh release create` より前に attestation を付ける**: attestation を付けられなかった成果物を公開しない
 - **public リポの時だけ attestation を付ける** (`!github.event.repository.private`): private リポで attestation を使えるのは GitHub Enterprise Cloud だけで、user 所有の private リポでは job ごと落ちる
 - **署名の権限は `attest` job だけが使う** (`id-token: write`、`attestations: write`): 依存モジュールのコードを扱う `build` job には渡さない。README にある `artifact-metadata: write` は、container registry へ push する時の storage record 用なので付けない
-- **成果物は `gh release create` に全部渡す**: `gh` は下書きの release を作り、添付が全部終わってから公開する。公開後に成果物を足さないので、immutable releases を有効にしても同じ手順で通る
+- **成果物は `gh release create` に全部渡す**: `gh` は下書きの release を作り、添付が全部終わってから公開する。公開後に成果物を足さないので、immutable releases が有効でも通る
+- **immutable releases を有効にする** (リポの設定): 公開した成果物と tag を変更できなくする。リリースのやり直しは check-version が止めているので、失う操作がほとんど無い
 
 ## Alternatives Considered
 
@@ -30,5 +31,6 @@ GitHub Releases で配るバイナリには `.sha256` を添えている。`.sha
 
 - 利用者は `gh attestation verify <file> --repo kawaz/bump-semver` で検証できる。Homebrew の formula はバイナリをそのまま置くので、`brew install` した後のファイルも検証できる
 - attestation の署名元は `build.yml` になる。`--signer-workflow` で workflow まで縛る時は `kawaz/bump-semver/.github/workflows/build.yml` を指定する (v0.49.0 の署名元は `release.yml`)
+- 公開したリリースは差し替えられない。リリースごと削除しても同じ tag 名は使えないので、壊れた版は次の版で直す
 - リリースが Sigstore と GitHub の attestation API に依存する。どちらかが落ちている間はリリースが失敗する。tag を作る前に止まるので、同じ run の "Re-run failed jobs" でやり直せる
 - 証明するのはビルド元だけで、commit や workflow の中身が安全かどうかは保証しない

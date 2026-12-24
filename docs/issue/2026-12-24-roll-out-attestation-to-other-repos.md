@@ -26,8 +26,8 @@ bump-semver では v0.49.1 で `build.yml` の構成が動き、成果物 12 個
 | authsock-warden | 入れた | 未 |
 | LaserGuide | 入れた。release が CI を待つ形は、CI の構成が違うので入れていない | 未 |
 | jj-worktree | commit だけして push していない。今の jj でテストが無限に再帰し、`just push` を走らせられない (jj-worktree の `docs/issue/2026-12-24-ci-fails-with-current-jj-blocks-release.md`) | 未 |
-| ccmsg | 起票した。npm 側に provenance が既にあるので優先度は低い | 未 |
-| ccmsg-protocol | 起票した。同上 | 未 |
+| ccmsg | 担当セッションが入れた。`build.yml` には分けず、publish.yml の publish の前に `actions/attest` を足した形 | 済 (v1.9.5) |
+| ccmsg-protocol | 担当セッションが入れた。ccmsg と同じ形 | 未 |
 
 port-peeker、stable-which、die、authsock-warden、jj-worktree には、release が ci.yml を待つ形 ([release-waits-for-ci](./2026-11-18-release-waits-for-ci.md)) も一緒に入れた。
 

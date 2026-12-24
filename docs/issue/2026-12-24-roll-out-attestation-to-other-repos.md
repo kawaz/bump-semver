@@ -25,7 +25,7 @@ bump-semver では v0.49.1 で `build.yml` の構成が動き、成果物 12 個
 | llm-gateway | 担当セッションが入れた (`attest-build-provenance@v2` から置き換え) | 未 |
 | authsock-warden | 入れた | 未 |
 | LaserGuide | 入れた。release が CI を待つ形は、CI の構成が違うので入れていない | 未 |
-| jj-worktree | commit だけして push していない。今の jj でテストが無限に再帰し、`just push` を走らせられない (jj-worktree の `docs/issue/2026-12-24-ci-fails-with-current-jj-blocks-release.md`) | 未 |
+| jj-worktree | 入れた (macOS の署名と notarize あり) | 済 (v0.3.0) |
 
 port-peeker、stable-which、die、authsock-warden、jj-worktree には、release が ci.yml を待つ形 ([release-waits-for-ci](./2026-11-18-release-waits-for-ci.md)) も一緒に入れた。
 

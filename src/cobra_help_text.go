@@ -621,8 +621,7 @@ Notes:
     explicit ancestor check. Bypasses 'receive.denyCurrentBranch' so it
     works even when the main worktree has the default branch checked out
     (the main worktree will show "branch is ahead" until pulled / reset).
-  - jj:  'jj bookmark set <default> -r @-'. jj's bookmark set is
-    forward-only by default.`
+  - jj:  'jj bookmark set <default> -r @-' after the same ancestor check.`
 
 const vcsPromoteExitCodes = `  0   success (incl. no-op when default is already at the current commit)
   2   usage error (positional arguments supplied)
@@ -702,9 +701,8 @@ Notes:
     via 'git merge-base --is-ancestor'. Bypasses receive.denyCurrentBranch
     so it works even when another worktree has NAME checked out (the other
     worktree shows "branch is ahead" until pulled / reset).
-  - jj:  'jj bookmark set <NAME> -r <REV>'. jj's set is forward-only by
-    default; --allow-backwards adds the same-named flag to the underlying
-    invocation.
+  - jj:  'jj bookmark set <NAME> -r <REV>' after the same ancestor check;
+    --allow-backwards skips the check.
   - REV defaults to HEAD (git) / @ (jj). Cross-backend forms ('origin/main'
     ↔ 'main@origin') are translated automatically (DR-0031).`
 

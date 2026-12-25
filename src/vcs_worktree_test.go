@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -27,7 +28,10 @@ func setupJjRepoWithWorkspace(t *testing.T, fileVersion, wsName string) (default
 	t.Helper()
 	defaultDir = setupJjRepo(t, nil, fileVersion)
 	wsDir = filepath.Join(filepath.Dir(defaultDir), wsName)
-	runIn(t, defaultDir, "jj", "workspace", "add", wsDir)
+	// The default parent of the new workspace depends on the jj version (0.48
+	// moved it to the closest immutable ancestor), so name it: both workspaces
+	// start on top of the same commit, the one main points at.
+	runIn(t, defaultDir, "jj", "workspace", "add", "-r", "@-", wsDir)
 	return defaultDir, wsDir
 }
 
@@ -317,6 +321,43 @@ func TestVcs_Promote_Jj(t *testing.T) {
 	mainCommit := strings.TrimSpace(runInOut(t, defaultDir, "jj", "log", "-r", "main", "--no-graph", "-T", `commit_id ++ "\n"`))
 	if mainCommit != committed {
 		t.Errorf("after Promote: main = %s, want %s", mainCommit, committed)
+	}
+}
+
+// Promote must never drop commits from the default branch: when main has a
+// commit the current change does not contain, it is refused with exit 5 and
+// main stays where it is. jj >= 0.48 moves bookmarks sideways without
+// complaint, so the refusal has to come from bump-semver itself.
+func TestVcs_Promote_Jj_Sideways(t *testing.T) {
+	if !gitAvailable() || !jjAvailable() {
+		t.Skip("git+jj fixture requires both binaries")
+	}
+	defaultDir, wsDir := setupJjRepoWithWorkspace(t, "1.0.0", "feature-ws")
+	if err := writeFile(filepath.Join(defaultDir, "VERSION"), "1.5.0\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, defaultDir, "jj", "commit", "-m", "advance main", "VERSION")
+	runIn(t, defaultDir, "jj", "bookmark", "set", "main", "-r", "@-")
+	mainCommit := func() string {
+		return strings.TrimSpace(runInOut(t, defaultDir, "jj", "log", "-r", "main", "--no-graph", "-T", `commit_id ++ "\n"`))
+	}
+	before := mainCommit()
+	if err := writeFile(filepath.Join(wsDir, "NEWFILE"), "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	runIn(t, wsDir, "jj", "commit", "-m", "feature work", "NEWFILE")
+	withCwd(t, wsDir, func() {
+		err := (&jjBackend{}).Promote(promoteOpts{})
+		var ee *exitErr
+		if !errors.As(err, &ee) || ee.code != exitCodeNonFastForward {
+			t.Fatalf("Promote: want exit %d, got %v", exitCodeNonFastForward, err)
+		}
+		if !strings.Contains(ee.msg, "vcs sync --onto main@origin") {
+			t.Errorf("message does not say how to recover: %q", ee.msg)
+		}
+	})
+	if after := mainCommit(); after != before {
+		t.Errorf("main moved from %s to %s", before, after)
 	}
 }
 

@@ -292,7 +292,7 @@ Exit codes for `vcs push`: `0` success / nothing to do; `2` usage error (`--bran
 - If `NAME` does not exist, it is created at `REV`. If it is already at `REV`, nothing happens (idempotent)
 - If `NAME` is an ancestor of `REV`, it is moved forward (fast-forward). Anything else (a backwards or sideways move) exits 5; only with `--allow-backwards` is it moved unconditionally
 - **git**: checks with `git merge-base --is-ancestor`, then runs `git update-ref refs/heads/<NAME> <SHA>`. It works even when another worktree has `NAME` checked out (that worktree shows "branch is ahead" until it is pulled / reset)
-- **jj**: runs `jj bookmark set <NAME> -r <REV>` (`--allow-backwards` is passed on as the flag of the same name)
+- **jj**: checks ancestry, then runs `jj bookmark set <NAME> -r <REV>` (`--allow-backwards` skips the check)
 - `origin/main` and `main@origin` are translated to match the backend
 
 Exit codes: `0` success (including when `NAME` is already at `REV`); `2` usage error (`NAME` missing or malformed, empty `--rev` value); `3` VCS subprocess error (unresolvable REV, a race while writing the ref, not a repository); `5` non-fast-forward.
@@ -301,7 +301,7 @@ Exit codes: `0` success (including when `NAME` is already at `REV`); `2` usage e
 
 - It only moves forward. If the default branch has commits that the current commit does not contain, it exits 5. Bring them in first with `vcs sync --onto <default>`
 - **git**: checks ancestry, then runs `git update-ref refs/heads/<default> <SHA of the current commit>`. It works even when the main worktree has the default branch checked out (the main worktree shows "branch is ahead" until it is pulled / reset)
-- **jj**: runs `jj bookmark set <default> -r @-`
+- **jj**: checks ancestry, then runs `jj bookmark set <default> -r @-`
 
 Exit codes: `0` success (including when the default branch is already at the current commit); `2` usage error (positional arguments); `3` VCS subprocess error, or not a repository; `5` non-fast-forward.
 

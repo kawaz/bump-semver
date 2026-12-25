@@ -405,8 +405,8 @@ type vcsBackend interface {
 	//     <default> (`git merge-base --is-ancestor`) so the move is
 	//     fast-forward-only by construction; non-FF cases return
 	//     *exitErr{exitCodeNonFastForward}.
-	//   - jj: `jj bookmark set <default> -r <rev>` with `--allow-backwards`
-	//     omitted so the move is forward-only. The default `<rev>` is
+	//   - jj: `jj bookmark set <default> -r <rev>` after checking that the
+	//     bookmark is an ancestor of <rev>. The default `<rev>` is
 	//     `@-` (the parent of the working copy) — the jj convention is
 	//     `@` is the next throw-away change, so `@-` is the confirmed
 	//     content the bookmark should sit on. opts.Rev overrides this.
@@ -432,9 +432,8 @@ type vcsBackend interface {
 	//     enforces FF via `git merge-base --is-ancestor`; same shape as
 	//     Promote. Bypasses receive.denyCurrentBranch the same way (= the
 	//     other worktree's index/workdir aren't touched).
-	//   - jj: `jj bookmark set <name> -r <rev>` (forward-only by default),
-	//     plus `--allow-backwards` when opts.AllowBackwards is set. The
-	//     create vs move distinction is handled by jj itself (`set` creates
+	//   - jj: `jj bookmark set <name> -r <rev>` after the same ancestor
+	//     check, which opts.AllowBackwards skips. The create vs move distinction is handled by jj itself (`set` creates
 	//     if absent).
 	//
 	// Errors: non-FF without --allow-backwards → *exitErr{exitCodeNonFastForward}.

@@ -383,8 +383,8 @@ func TestRun_VcsBookmarkSet_Jj_DefaultRev(t *testing.T) {
 	})
 }
 
-// TestRun_VcsBookmarkSet_Jj_NonFF: jj rejects a backwards move without
-// --allow-backwards → exit 5.
+// TestRun_VcsBookmarkSet_Jj_NonFF: a backwards move without
+// --allow-backwards is refused with exit 5 and the bookmark stays put.
 func TestRun_VcsBookmarkSet_Jj_NonFF(t *testing.T) {
 	t.Parallel()
 	if !gitAvailable() || !jjAvailable() {
@@ -394,6 +394,7 @@ func TestRun_VcsBookmarkSet_Jj_NonFF(t *testing.T) {
 	withCwd(t, dir, func() {
 		// Create bookmark at @.
 		runIn(t, dir, "jj", "bookmark", "set", "stuck", "-r", "@")
+		before := runInOut(t, dir, "jj", "log", "-r", "stuck", "--no-graph", "-T", "commit_id")
 		// Try to move it backwards to @-.
 		var stderr bytes.Buffer
 		err := run([]string{"vcs", "bookmark", "set", "stuck", "-r", "@-"},
@@ -404,6 +405,9 @@ func TestRun_VcsBookmarkSet_Jj_NonFF(t *testing.T) {
 		var ee *exitErr
 		if !errors.As(err, &ee) || ee.code != exitCodeNonFastForward {
 			t.Errorf("expected exit %d (non-ff), got: %v", exitCodeNonFastForward, err)
+		}
+		if after := runInOut(t, dir, "jj", "log", "-r", "stuck", "--no-graph", "-T", "commit_id"); after != before {
+			t.Errorf("stuck moved from %q to %q although the move was refused", before, after)
 		}
 	})
 }

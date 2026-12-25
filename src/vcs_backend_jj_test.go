@@ -1283,7 +1283,7 @@ func TestJjBackend_TagPush_NonColocated_SecondaryWorkspace(t *testing.T) {
 	}
 	work, origin := setupJjRepoNonColocatedWithRemote(t, "1.0.0")
 	ws2 := filepath.Join(filepath.Dir(work), "ws2")
-	runIn(t, work, "jj", "workspace", "add", "--name", "ws2", ws2)
+	runIn(t, work, "jj", "workspace", "add", "--name", "ws2", "-r", "@-", ws2)
 	// Fixture invariant: secondary `.jj/repo` is a regular file holding the
 	// indirection. If jj ever flips this to a directory the regression
 	// target disappears and we want to know.

@@ -77,11 +77,11 @@ push:
 
 `update-ref` は receive hook を経由しないため別 worktree の状態に影響されない。別 worktree の HEAD と ref が乖離する (= `git status` で "branch is ahead") のは正しい結末 — 別 worktree 側で `git pull --ff-only` するなり reset するなりするのは利用者の責任。
 
-### jj の `Promote` は `jj bookmark set <default> -r @-` (forward only)
+### jj の `Promote` は祖先かを確認してから `jj bookmark set <default> -r @-`
 
-jj は `jj bookmark set` のデフォルト挙動が forward-only。`@-` (= 直前の non-empty change) を default に進める。
+`@-` (= 直前の non-empty change) を default に進める。default の今の位置が `@-` の祖先でなければ、default から commit が外れるので `exitCodeNonFastForward` で断る。`vcs bookmark set` も同じ確認をする (`--allow-backwards` を付けた時を除く)。
 
-エラー検出: jj 0.42 の "Refusing to move bookmark backwards" メッセージ string match で `exitCodeNonFastForward` に分類。
+確認は jj に任せず bump-semver が revset で行う。後ろや横への移動を断るかは jj の版で違い、0.48 未満は失敗し、0.48 以降は警告だけで移動する。
 
 ### `DefaultBranch` の解決順序
 

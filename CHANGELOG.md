@@ -4,6 +4,10 @@ All notable changes to bump-semver are recorded here, newest first. Entries are 
 
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/); patch-only releases between the milestones listed below are omitted.
 
+## v0.49.2
+
+- `vcs promote` and `vcs bookmark set` refuse backwards and sideways moves (exit 5) with jj 0.48 too. jj 0.48 stopped refusing them, so `vcs promote` on a diverged change silently dropped commits from the default bookmark. bump-semver now checks ancestry itself instead of relying on jj.
+
 ## v0.49.1
 
 - `vcs fetch` with no arguments fetches from `origin`, as documented. It used to print the help and exit 0 without fetching, so a script such as `vcs fetch && vcs push ...` went on with stale refs.

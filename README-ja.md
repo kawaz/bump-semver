@@ -292,7 +292,7 @@ bump-semver vcs push --branch main --jj-bookmark-auto-advance
 - `NAME` が無ければ `REV` に作成する。既に `REV` にあれば何もしない (冪等)
 - `NAME` が `REV` の祖先にあれば fast-forward で進める。それ以外 (後ろや横への移動) は exit 5 で、`--allow-backwards` を付けた時だけ無条件に移動する
 - **git**: `git merge-base --is-ancestor` で確認してから `git update-ref refs/heads/<NAME> <SHA>` を実行する。別の worktree で `NAME` を checkout していても動く (その worktree では pull / reset するまで "branch is ahead" と表示される)
-- **jj**: `jj bookmark set <NAME> -r <REV>` を実行する (`--allow-backwards` は同名のフラグとして渡す)
+- **jj**: 祖先かを確認してから `jj bookmark set <NAME> -r <REV>` を実行する (`--allow-backwards` を付けると確認しない)
 - `origin/main` と `main@origin` は backend に合わせて読み替える
 
 終了コード: `0` 成功 (既に `REV` にある場合を含む); `2` usage エラー (`NAME` が無い・形式が不正、`--rev` の値が空); `3` VCS の実行エラー (REV を解決できない、ref の書き込みの競合、リポではない); `5` non-fast-forward。
@@ -301,7 +301,7 @@ bump-semver vcs push --branch main --jj-bookmark-auto-advance
 
 - 前に進める方向にだけ動かす。default branch に今の commit が含まない commit がある場合は exit 5。先に `vcs sync --onto <default>` で取り込む
 - **git**: 祖先かを確認してから `git update-ref refs/heads/<default> <今の commit の SHA>` を実行する。main worktree で default branch を checkout していても動く (main worktree では pull / reset するまで "branch is ahead" と表示される)
-- **jj**: `jj bookmark set <default> -r @-` を実行する
+- **jj**: 祖先かを確認してから `jj bookmark set <default> -r @-` を実行する
 
 終了コード: `0` 成功 (既に今の commit にある場合を含む); `2` usage エラー (位置引数); `3` VCS の実行エラー、またはリポではない; `5` non-fast-forward。
 

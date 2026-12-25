@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -1197,11 +1199,50 @@ func (j *jjBackend) IsOnDefaultBranch() (bool, error) {
 	return isOnDefaultBranchCommon(j)
 }
 
-// Promote moves the default bookmark to opts.Rev (default: `@-`) via
-// `jj bookmark set <default> -r <rev>`. jj's bookmark set is forward-only
-// by default — a backwards move is rejected, which we surface as
-// *exitErr{exitCodeNonFastForward} so the dispatcher can hint the user
-// toward `vcs sync` before retrying.
+// jjMoveIsForward reports whether pointing the local bookmark `name` at `rev`
+// keeps every commit it already contains: true when the bookmark is absent, or
+// when its current target is an ancestor of `rev` (or `rev` itself).
+//
+// Design rationale: `jj bookmark set` is not trusted to refuse the other moves.
+// jj < 0.48 fails on them, jj >= 0.48 moves the bookmark and only warns, so the
+// guarantee of `vcs promote` / `vcs bookmark set` is checked here.
+func jjMoveIsForward(name, rev string) (bool, error) {
+	current := "bookmarks(exact:" + strconv.Quote(name) + ")"
+	count := func(revset string) (int, error) {
+		out, err := runBackendCmd("jj", "log", "-r", revset, "--no-graph", "-T", `commit_id ++ "\n"`)
+		if err != nil {
+			return 0, &exitErr{code: exitCodeVCSExec, msg: err.Error()}
+		}
+		return len(strings.Fields(string(out))), nil
+	}
+	existing, err := count(current)
+	if err != nil || existing == 0 {
+		return err == nil, err
+	}
+	kept, err := count(current + " & ::(" + rev + ")")
+	return kept > 0, err
+}
+
+// jjBookmarkSet runs `jj bookmark set` and maps a failure to exit 3.
+func jjBookmarkSet(stdout io.Writer, args ...string) error {
+	out, stderr, code, err := runBackendCapture("jj", append([]string{"bookmark", "set"}, args...)...)
+	if err != nil {
+		return &exitErr{code: exitCodeVCSExec, msg: err.Error()}
+	}
+	if code != 0 {
+		msg := strings.TrimSpace(stderr)
+		if msg == "" {
+			msg = strings.TrimSpace(out)
+		}
+		return &exitErr{code: exitCodeVCSExec, msg: msg}
+	}
+	writePushDiagnostic(stdout, stderr)
+	return nil
+}
+
+// Promote moves the default bookmark to opts.Rev (default: `@-`). A move that
+// would drop commits from it is refused with *exitErr{exitCodeNonFastForward},
+// pointing the user at `vcs sync`.
 func (j *jjBackend) Promote(opts promoteOpts) error {
 	def, err := j.DefaultBranch()
 	if err != nil {
@@ -1211,68 +1252,45 @@ func (j *jjBackend) Promote(opts promoteOpts) error {
 	if rev == "" {
 		rev = "@-"
 	}
-	stdout, stderr, code, runErr := runBackendCapture("jj", "bookmark", "set", def, "-r", rev)
-	if runErr != nil {
-		return &exitErr{code: exitCodeVCSExec, msg: runErr.Error()}
+	forward, err := jjMoveIsForward(def, rev)
+	if err != nil {
+		return err
 	}
-	if code != 0 {
-		joined := strings.TrimSpace(stderr)
-		if joined == "" {
-			joined = strings.TrimSpace(stdout)
+	if !forward {
+		return &exitErr{
+			code: exitCodeNonFastForward,
+			msg: fmt.Sprintf("promote: %s is not an ancestor of %s; would move it backwards or sideways (run `bump-semver vcs sync --onto %s@origin` first)",
+				def, rev, def),
 		}
-		// jj 0.42 surfaces backwards / sideways rejections as
-		// "Refusing to move bookmark backwards or sideways: <name>". jj's own
-		// hint (= `--allow-backwards`) is replaced with bump-semver's sync
-		// recommendation so the caller sees the canonical recovery path.
-		if strings.Contains(joined, "backwards") || strings.Contains(joined, "Refusing to move") {
-			def, dErr := j.DefaultBranch()
-			if dErr == nil {
-				joined = fmt.Sprintf("%s (run `bump-semver vcs sync --onto %s@origin` first)",
-					strings.SplitN(joined, "\n", 2)[0], def)
-			}
-			return &exitErr{code: exitCodeNonFastForward, msg: joined}
-		}
-		return &exitErr{code: exitCodeVCSExec, msg: joined}
 	}
-	writePushDiagnostic(opts.Stdout, stderr)
-	return nil
+	return jjBookmarkSet(opts.Stdout, def, "-r", rev)
 }
 
-// BookmarkSet writes the named jj bookmark so it points at opts.Rev.
-// `jj bookmark set` creates the bookmark if absent and is forward-only by
-// default; opts.AllowBackwards adds `--allow-backwards` to permit non-FF
-// moves.
+// BookmarkSet points the named jj bookmark at opts.Rev (default: `@`),
+// creating it if absent. A backwards or sideways move is refused with
+// *exitErr{exitCodeNonFastForward} unless opts.AllowBackwards is set.
 func (j *jjBackend) BookmarkSet(opts bookmarkSetOpts) error {
 	rev := opts.Rev
 	if rev == "" {
 		rev = "@"
 	}
 	rev = translateRev(rev, vcsJj)
-	args := []string{"bookmark", "set", opts.Name, "-r", rev}
+	args := []string{opts.Name, "-r", rev}
 	if opts.AllowBackwards {
-		args = append(args, "--allow-backwards")
+		return jjBookmarkSet(opts.Stdout, append(args, "--allow-backwards")...)
 	}
-	stdout, stderr, code, runErr := runBackendCapture("jj", args...)
-	if runErr != nil {
-		return &exitErr{code: exitCodeVCSExec, msg: runErr.Error()}
+	forward, err := jjMoveIsForward(opts.Name, rev)
+	if err != nil {
+		return err
 	}
-	if code != 0 {
-		joined := strings.TrimSpace(stderr)
-		if joined == "" {
-			joined = strings.TrimSpace(stdout)
+	if !forward {
+		return &exitErr{
+			code: exitCodeNonFastForward,
+			msg: fmt.Sprintf("bookmark set: %s is not an ancestor of %s; would move it backwards or sideways (use --allow-backwards to override)",
+				opts.Name, rev),
 		}
-		// jj surfaces backwards-move rejections as
-		// "Refusing to move bookmark backwards" / "would move backwards".
-		if strings.Contains(joined, "backwards") || strings.Contains(joined, "Refusing to move") {
-			return &exitErr{
-				code: exitCodeNonFastForward,
-				msg:  joined + " (use --allow-backwards to override)",
-			}
-		}
-		return &exitErr{code: exitCodeVCSExec, msg: joined}
 	}
-	writePushDiagnostic(opts.Stdout, stderr)
-	return nil
+	return jjBookmarkSet(opts.Stdout, args...)
 }
 
 // Sync rebases the current workspace onto opts.Onto via `jj rebase -d`.

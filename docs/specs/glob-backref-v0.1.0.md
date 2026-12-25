@@ -183,8 +183,10 @@ fs walk は glob ライブラリ (= doublestar 等) に委譲し、matched path 
 ```
 matched path: "src/foo.jpg"
 capture regex: '(.*)/([^/]*)\.jpg'
-captures: ["src", "foo"]  (= [$1, $2])
+captures: ["src/foo.jpg", "src", "foo"]  (= [$0, $1, $2])
 ```
+
+`captures` は常に `$0` (= matched path 全体) から始まる配列で、`captures[N]` が `$N` に対応する (§15.1)。
 
 **Grammar drift detection**: doublestar が match した path に対し、step 2 の capture regex が match しなかった場合は panic (= grammar drift):
 
@@ -200,11 +202,11 @@ TO テンプレを **literal segment と `${N}` placeholder の tokenize**、`${
 
 ```
 TO template: 'lib/$1/$2.js'
-captures: ["src", "foo"]
+captures: ["src/foo.ts", "src", "foo"]
 substituted: 'lib/src/foo.js'  (= literal embed)
 
 TO template: 'lib/$1/$2.js'
-captures: ["src", "a{b,c}"]   (= captured value に {} を含むケース、e.g. 病的 filename)
+captures: ["src/a{b,c}.ts", "src", "a{b,c}"]   (= captured value に {} を含むケース、e.g. 病的 filename)
 substituted: 'lib/src/a{b,c}.js'  (= literal embed、{} は分岐展開されない)
 ```
 
@@ -219,7 +221,7 @@ TO テンプレに `glob:` prefix が指定された場合 (= 派生先も glob 
 例:
 ```
 template:   'glob:$1/**/$2-*.md{,.backup[0-9]}'
-captures:   ['foo*bar', 'docs']  (= $1='foo*bar', $2='docs')
+captures:   ['foo*bar/docs.md', 'foo*bar', 'docs']  (= $0='foo*bar/docs.md', $1='foo*bar', $2='docs')
 
 substitute (= value を quote):
   $1 → [f][o][o][*][b][a][r]   (= 1 文字ずつ文字クラス wrap で literal 化)
@@ -465,21 +467,21 @@ FROM 側で `${name:pattern}` で命名、TO 側で `${name}` 参照 (例: `glob
     "pattern": "glob:src/**/*.ts",
     "fixtures": ["src/foo.ts", "src/a/b/bar.ts"],
     "expected_captures": [
-      {"path": "src/foo.ts", "captures": ["src", "", "foo"]},
-      {"path": "src/a/b/bar.ts", "captures": ["src", "a/b", "bar"]}
+      {"path": "src/foo.ts", "captures": ["src/foo.ts", ".", "foo"]},
+      {"path": "src/a/b/bar.ts", "captures": ["src/a/b/bar.ts", "a/b", "bar"]}
     ]
   },
   {
     "name": "T1-bundle-TO-substitute",
-    "captures": ["src", "a/b", "bar"],
+    "captures": ["src/a/b/bar.ts", "a/b", "bar"],
     "to_template": "lib/${1}/${2}.js",
-    "expected": "lib/src/a/b/bar.js"
+    "expected": "lib/a/b/bar.js"
   },
   {
     "name": "leading-slash-zero-segment",
     "pattern": "glob:**/*-ja.md",
     "match": "README-ja.md",
-    "captures": [".", "README"],  // = ** 0-segment は "."
+    "captures": ["README-ja.md", ".", "README"],  // = $0 は path 全体、** 0-segment は "."
     "to_template": "${1}/${2}.md",
     "expected": "README.md"  // = path.Clean で "./README.md" → "README.md"
   }

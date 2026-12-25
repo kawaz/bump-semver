@@ -1,9 +1,10 @@
 ---
 title: リリースの成果物に attestation を付け、immutable releases を有効にする
-status: open
+status: resolved
 category: request
 created: 2026-12-23
 origin: workboard-personal の incubator のセッション
+close_reason: implemented
 ---
 
 # リリースの成果物に attestation を付け、immutable releases を有効にする
@@ -44,10 +45,11 @@ kawaz が読んだ記事 (<https://songmu.jp/riji/entry/2026-10-11-github-action
 
 ## 対応の状況 (2026-12-23)
 
-- attestation: `gh release create` の前に `actions/attest@v4` を実行する形にした。private リポでは実行しない。判断は [DR-0044](../decisions/DR-0044-release-attestation.md)
+- attestation: `gh release create` の前に `actions/attest@v4` を実行する形にした。private リポでは実行しない。判断は [DR-0044](../../decisions/DR-0044-release-attestation.md)
 - reusable workflow への分離: 同じリポの `build.yml` に分ける。守れるのは Level 2 までで、形式としての分離 (理由は DR-0044)
 - README: インストールの節に検証の仕方を書いた。Homebrew で入れたバイナリも成果物と sha256 が一致するので (v0.48.2 の darwin-arm64 で確認)、同じコマンドで検証できる
 - immutable releases: 今の手順のままで通る見込みを確かめた。kawaz の了承を得て、2026-12-24 に有効にした (`gh api repos/kawaz/bump-semver/immutable-releases` が `enabled: true`)。有効にした後の最初のリリースが immutable になることを確かめてから、この issue を閉じる
 - 起票時の記述との違い: 公式文書では、immutable なリリースも削除はできる。戻せないのは、その tag 名を二度と使えなくなること
 - v0.49.0 で確認した結果: 成果物 12 個 (バイナリ 6、`.sha256` 6) と Homebrew で入れたバイナリが、`--signer-workflow` を付けた `gh attestation verify` に通った (成果物は `--source-digest` 付きでも通る)。1 行足したファイルは落ちた (exit 1)
-- v0.49.1 で `build.yml` の構成を確認した: 成果物 12 個が `--signer-workflow` に `build.yml` を指定した検証に通り、`release.yml` を指定すると落ちた。他のリポへの展開は [roll-out-attestation-to-other-repos](./2026-12-24-roll-out-attestation-to-other-repos.md)
+- v0.49.1 で `build.yml` の構成を確認した: 成果物 12 個が `--signer-workflow` に `build.yml` を指定した検証に通り、`release.yml` を指定すると落ちた。他のリポへの展開は [roll-out-attestation-to-other-repos](../2026-12-24-roll-out-attestation-to-other-repos.md)
+- v0.49.2 (2026-12-26) が immutable になった (`immutable: true`、成果物 12 個)。release.yml の手順は変えていない。`gh release verify v0.49.2` も通る

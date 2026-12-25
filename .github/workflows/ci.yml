@@ -10,6 +10,13 @@ on:
 
 jobs:
   ci:
+    # jj changes behaviour between releases (0.48 stopped refusing backwards
+    # bookmark moves), so run the suite against an older version
+    # and a current one.
+    strategy:
+      fail-fast: false
+      matrix:
+        jj: ["0.41.0", "0.48.0"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -25,9 +32,10 @@ jobs:
       # release asset is a tar.gz whose root holds ./jj (plus LICENSE/README),
       # so extract only ./jj.
       - name: Install jj (exercises the jj VCS backend tests)
+        env:
+          JJ_VERSION: ${{ matrix.jj }}
         run: |
           set -euo pipefail
-          JJ_VERSION="0.41.0"
           curl -fsSL --retry 5 --retry-delay 2 --max-time 60 \
             "https://github.com/jj-vcs/jj/releases/download/v${JJ_VERSION}/jj-v${JJ_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
             -o /tmp/jj.tar.gz
